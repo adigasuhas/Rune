@@ -83,7 +83,8 @@ for (const [label, offset] of [['today', 0], ['a future date', 2], ['a past date
     await expect(page.getByText('Task copied')).toBeVisible();
 
     const after = await allTasks(page);
-    const copies = after.filter((t) => t.name === `${name} (Copy)`);
+    // The copy keeps the name exactly - no "(Copy)" - so it's the other task with it.
+    const copies = after.filter((t) => t.name === name && t.id !== orig.id);
     expect(copies).toHaveLength(1);
     created.push(copies[0].id);
     expect(dayIn(copies[0].date)).toBe(target);
@@ -120,7 +121,7 @@ test('cancelling the date prompt creates nothing', async ({ page }) => {
 
   const after = await allTasks(page);
   expect(after.length).toBe(countBefore);
-  expect(after.some((t) => t.name === `${name} (Copy)`)).toBe(false);
+  expect(after.filter((t) => t.name === name)).toHaveLength(1);
 
   const row = page.locator(`#task-row-${orig.id}`);
   await row.hover();
@@ -148,11 +149,11 @@ test('a copy keeps the objective, session type and contexts, and has no schedule
   await page.getByRole('button', { name: 'Create copy' }).click();
   await expect(page.getByText('Task copied')).toBeVisible();
 
-  const copy = (await (await page.request.get('/api/tasks')).json()).find((t: { name: string }) => t.name === `${name} (Copy)`);
+  const copy = (await (await page.request.get('/api/tasks')).json()).find((t: { name: string; id: string }) => t.name === name && t.id !== orig.id);
   expect(copy).toBeTruthy();
   created.push(copy.id);
   expect(dayIn(copy.date)).toBe(day);
-  expect(copy).toMatchObject({ projectId: project.id, linkedGoalId: 'g-e2e-1', sessionType: 'DEEP_WORK', estimatedTime: 2, startTime: null, endTime: null });
+  expect(copy).toMatchObject({ name, projectId: project.id, linkedGoalId: 'g-e2e-1', sessionType: 'DEEP_WORK', estimatedTime: 2, startTime: null, endTime: null });
   expect(String(copy.context).split(',').sort()).toEqual(['READING', 'WRITING']);
   const slots = (await (await page.request.get('/api/calendar')).json()).filter((e: { taskId?: string }) => e.taskId === copy.id);
   expect(slots).toHaveLength(0);

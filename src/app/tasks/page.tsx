@@ -737,8 +737,9 @@ export default function TasksPage() {
     setIsMoveModalOpen(true);
   };
 
-  // A copy is a new task: the original's details - project, linked
-  // objective, session type, contexts, estimate - and none of its history
+  // A copy is a new task: the original's details as they are - name,
+  // project, linked objective, session type, contexts, estimate - and none
+  // of its history
   // (status, time spent, postponements, assignment). Its scheduled time is
   // left empty: no slots, no start or end, ready to be planned afresh.
   const createCopy = async (task: Task, date: string) => {
@@ -747,7 +748,7 @@ export default function TasksPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          name: `${task.name} (Copy)`,
+          name: task.name,
           detail: task.detail,
           projectId: task.projectId || undefined,
           linkedGoalId: task.projectId ? task.linkedGoalId || null : null,
@@ -765,7 +766,7 @@ export default function TasksPage() {
       if (res.ok) {
         setIsMoveModalOpen(false);
         setRefreshTrigger(prev => prev + 1);
-        toast('Task copied', `“${task.name} (Copy)” is on ${new Date(`${date}T12:00:00Z`).toLocaleDateString([], { day: 'numeric', month: 'short', timeZone: 'UTC' })}.`, 'success');
+        toast('Task copied', `“${task.name}” is on ${new Date(`${date}T12:00:00Z`).toLocaleDateString([], { day: 'numeric', month: 'short', timeZone: 'UTC' })}.`, 'success');
       } else {
         toast('Couldn’t copy the task', 'Try again.', 'error');
       }
@@ -1880,7 +1881,7 @@ export default function TasksPage() {
 
               {moveMode === 'copy' && (
                 <p className="text-[12px] text-ink-secondary" role="status">
-                  {moveDate ? 'Set to your next working day. The copy keeps the project, objective, session type and contexts, with no scheduled time.' : 'Pick the day the copy should be on.'}
+                  {moveDate ? 'Set to your next working day. The copy is the same task - name, project, objective, session type and contexts - with no scheduled time.' : 'Pick the day the copy should be on.'}
                 </p>
               )}
 
