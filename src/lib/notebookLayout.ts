@@ -1,8 +1,8 @@
 /**
  * How a notebook is laid out as a document.
  *
- *  standard  The default: numbered sections in the Article and Thesis PDF
- *            styles, one continuous flow.
+ *  standard  The default: numbered sections in the Article PDF style, one
+ *            continuous flow.
  *  minutes   Minutes of meeting: every top-level \section is one meeting.
  *            No heading carries a number, and each meeting after the first
  *            starts on a new page. Nothing in the source changes, so a

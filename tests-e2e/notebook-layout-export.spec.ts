@@ -9,7 +9,9 @@ import { uniqueName, openNotebookById } from './helpers';
  *  - in Split view the preview ran past the card's border (68% + 32% widths
  *    plus the gap and handle came to more than 100%);
  *  - PDF export: a static "Page 1 of 1" footer, code lines cut off at the
- *    page edge, unsaved edits left out, and no check that a PDF came back.
+ *    page edge, unsaved edits left out, and no check that a PDF came back;
+ *    a "Notebook" title, author, date and project printed under the head,
+ *    and the file saved under a mangled name instead of the one chosen.
  */
 test.describe.configure({ timeout: 150_000 });
 
@@ -84,7 +86,7 @@ for (const width of [1440, 820, 390]) {
   });
 }
 
-test('PDF export from Split view gives a readable PDF with the unsaved edit and real page numbers', async ({ page }) => {
+test('PDF export from Split view: named by the writer, with the unsaved edit, a running head and real page numbers', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const id = await openNotebook(page);
   await view(page, 'Split').click();
@@ -93,32 +95,57 @@ test('PDF export from Split view gives a readable PDF with the unsaved edit and 
   await page.keyboard.type('\n\\section{Typed before export}\nNot saved yet.\n');
 
   await page.getByRole('button', { name: 'Export', exact: true }).click();
-  // Article is the default; Thesis prints the deck-style footline "n/N".
+  // Article is the default and the only other style is Preview: no Thesis, no title page.
   const dialogStyle = page.getByRole('group', { name: 'Style' });
   await expect(dialogStyle.getByRole('radio', { name: /Article/ })).toBeChecked();
-  await dialogStyle.getByText('Thesis', { exact: true }).click();
-  await expect(dialogStyle.getByRole('radio', { name: /Thesis/ })).toBeChecked();
+  await expect(dialogStyle.getByRole('radio')).toHaveCount(2);
+  await expect(page.getByText('Thesis', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: 'Title page' })).toHaveCount(0);
+  // The running head and page numbers are on by default.
+  await expect(page.getByRole('checkbox', { name: 'Running head' })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'Page numbers' })).toBeChecked();
+
+  // The name starts as the notebook's title; the writer's own name is used as typed.
+  const name = page.getByLabel('Name', { exact: true });
+  await expect(name).toHaveValue(/E2E export notebook/);
+  const chosen = `Sintering review ${Date.now() % 100000}`;
+  await name.fill(chosen);
   const download = page.waitForEvent('download', { timeout: 120_000 });
   await page.getByRole('button', { name: 'Export PDF' }).click();
-  const file = await (await download).path();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe(`${chosen}.pdf`);
   const fs = await import('node:fs');
-  const bytes = fs.readFileSync(file!);
+  const bytes = fs.readFileSync((await file.path())!);
   expect(bytes.subarray(0, 5).toString('latin1')).toBe('%PDF-');
 
   const parser = new PDFParse({ data: bytes });
-  const { text, total } = await parser.getText();
+  const { text, total, pages } = await parser.getText();
   await parser.destroy();
   expect(total).toBeGreaterThan(1);
   for (const s of ['Introduction', 'Bold point', 'Italic point', 'Results part 10', 'TYPED BEFORE EXPORT', 'results/batch7.json']) {
     expect(text.toUpperCase()).toContain(s.toUpperCase());
   }
-  expect(text).toContain(`1/${total}`);
-  expect(text).toContain(`${total}/${total}`);
+  // Every page carries the chosen name in its running head. It's set in small
+  // caps, which text extraction splits ("S intering"), so compare without case or spaces.
+  const squash = (t: string) => t.toUpperCase().replace(/\s+/g, '');
+  for (const p of pages) expect(squash(p.text)).toContain(squash(chosen));
+  // Nothing sits under the head on page 1: no "Notebook" title, author, date or project - the first section opens it.
+  // (Text extraction may list the head before or after the body, so set the head and page number aside.)
+  const rest = pages[0].text.split('\n').map((l) => l.trim()).filter((l) => l && squash(l) !== squash(chosen) && !/^\d+$/.test(l));
+  expect(rest[0]).toMatch(/^1\s*Introduction$/i);
+  expect(text).not.toMatch(/^Notebook$/m);
+  expect(text).not.toMatch(/\d{1,2} (January|February|March|April|May|June|July|August|September|October|November|December) \d{4}/);
+  // Centred page numbers on every page.
+  expect(pages[pages.length - 1].text).toMatch(new RegExp(`(^|\\n)\\s*${total}\\s*($|\\n)`));
 
   // Exporting didn't write the document: the saved copy has no trace of the unsaved edit yet
   // unless autosave (3 s after typing) got there first - either way, export itself never PUTs.
   const saved = (await (await page.request.get(`/api/notebooks/${id}`)).json()).page.content as string;
   expect(saved.startsWith(String.raw`\section{Introduction}`)).toBeTruthy();
+
+  // The name is remembered for this notebook's next export.
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue(chosen);
 });
 
 test('the default PDF is set like a LaTeX article, coloured text included', async ({ page }) => {

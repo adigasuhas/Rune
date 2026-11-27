@@ -10,9 +10,13 @@ import { enforceRateLimit } from '@/lib/rateLimit';
 import { readLocalUpload, mimeForStoredName } from '@/lib/storage';
 
 const exportOptionsSchema = z.object({
+  // The name the writer gave this export - the running head and the PDF's
+  // title. Blank or missing falls back to the notebook's own title.
+  title: z.string().max(200).optional(),
   profile: z.string().max(100).optional(),
   titleFont: z.string().max(100).optional(),
   bodyFont: z.string().max(100).optional(),
+  // Ignored: the title page was retired. Still accepted from older clients.
   includeCover: z.boolean().optional(),
   includeHeader: z.boolean().optional(),
   includeFooter: z.boolean().optional(),
@@ -124,7 +128,7 @@ let cachedFontBlocks: { page: string; template: Record<string, string> } | null 
 
 /**
  * The text faces the PDF styles use besides KaTeX's (which the KaTeX block
- * already carries): Geist for Thesis, Newsreader for Preview - the app's own
+ * already carries): Newsreader for Preview and Geist Mono for code - the app's own
  * checked-in font files, inlined so the export needs no network and looks
  * the same on every host (serverless Chromium ships almost no fonts, which
  * is what made the old export fall back to a generic sans).
@@ -144,7 +148,6 @@ function getFontBlocks(): { page: string; template: Record<string, string> } {
     const data = read(file);
     return data ? `@font-face{font-family:'${family}';src:url(data:font/woff2;base64,${data}) format('woff2');font-weight:${weight};font-style:${style};font-display:block;}` : '';
   };
-  const geist = face('Geist', path.join(fontsDir, 'geist-latin-wght-normal.woff2'), '100 900');
   const geistMono = face('Geist Mono', path.join(fontsDir, 'geist-mono-latin-wght-normal.woff2'), '100 900');
   const news = face('Newsreader', path.join(fontsDir, 'newsreader-latin-wght-normal.woff2'), '200 800')
     + face('Newsreader', path.join(fontsDir, 'newsreader-latin-wght-italic.woff2'), '200 800', 'italic');
@@ -153,8 +156,8 @@ function getFontBlocks(): { page: string; template: Record<string, string> } {
       + face('KaTeX_Main', path.join(katexFonts, 'fonts', 'KaTeX_Main-Italic.woff2'), '400', 'italic')
     : '';
   cachedFontBlocks = {
-    page: `<style>${geist}${geistMono}${news}</style>`,
-    template: { article: cm, thesis: geist, preview: news },
+    page: `<style>${geistMono}${news}</style>`,
+    template: { article: cm, preview: news },
   };
   return cachedFontBlocks;
 }
@@ -250,7 +253,8 @@ export async function POST(
     if (!parsed.success) {
       return NextResponse.json({ error: 'Some fields are missing or invalid.', details: parsed.error.flatten() }, { status: 400 });
     }
-    const { profile, titleFont, bodyFont, includeCover, includeHeader, includeFooter, includeSummary, content } = parsed.data;
+    const { title, profile, titleFont, bodyFont, includeHeader, includeFooter, includeSummary, content } = parsed.data;
+    const exportName = (title || '').replace(/\s+/g, ' ').trim() || notebook.title;
 
     const page = await db.notebookPage.findUnique({ where: { notebookId: id } });
     if (!page) {
@@ -267,14 +271,13 @@ export async function POST(
     const project = notebook.projectId ? await db.project.findUnique({ where: { id: notebook.projectId } }) : null;
 
     const options: ExportOptions = {
-      notebookTitle: notebook.title,
+      notebookTitle: exportName,
       projectName: project ? project.name : null,
       authorName: user?.name || '',
-      // article (default), thesis or preview - older names map onto them.
+      // article (default) or preview - older names map onto them.
       profile: pdfStyleFor(profile),
       titleFont: typeof titleFont === 'string' ? titleFont : 'Raleway',
       bodyFont: typeof bodyFont === 'string' ? bodyFont : 'Inter',
-      includeCover: includeCover !== false,
       includeHeader: includeHeader !== false,
       includeFooter: includeFooter !== false,
       includeSummary: includeSummary === true,
@@ -333,10 +336,10 @@ export async function POST(
         preferCSSPageSize: true,
         displayHeaderFooter: options.includeFooter || options.includeHeader,
         headerTemplate: options.includeHeader
-          ? buildPdfHeaderTemplate(orderedPages[0]?.title || notebook.title, { profile: options.profile, projectName: options.projectName, fontCss: fonts.template[pdfStyleFor(options.profile)] })
+          ? buildPdfHeaderTemplate(exportName, { profile: options.profile, projectName: options.projectName, fontCss: fonts.template[pdfStyleFor(options.profile)] })
           : '<span></span>',
         footerTemplate: options.includeFooter
-          ? buildPdfFooterTemplate(notebook.title, { profile: options.profile, author: options.authorName, fontCss: fonts.template[pdfStyleFor(options.profile)] })
+          ? buildPdfFooterTemplate(exportName, { profile: options.profile, fontCss: fonts.template[pdfStyleFor(options.profile)] })
           : '<span></span>',
       });
       // Never hand back something that isn't a PDF as if it were one.

@@ -16,13 +16,13 @@ export interface ExportPage {
 }
 
 export interface ExportOptions {
+  /** The name the writer gave the export: the running head, the foot (Preview) and the PDF's title. */
   notebookTitle: string;
   projectName: string | null;
   authorName: string;
-  profile: 'article' | 'thesis' | 'preview' | 'daily' | 'full' | 'research' | 'minimal';
+  profile: 'article' | 'preview' | 'thesis' | 'daily' | 'full' | 'research' | 'minimal';
   titleFont: string;
   bodyFont: string;
-  includeCover: boolean;
   includeHeader: boolean;
   includeFooter: boolean;
   includeSummary: boolean;
@@ -121,33 +121,26 @@ export function parseMarkdownToHtml(
  *           equations match), justified and hyphenated, indented paragraphs,
  *           numbered sections, booktabs rules, a centred title block and a
  *           centred page number.
- *  thesis   After the author's own Beamer deck: Geist set like Figtree, navy
- *           (#000061) headings with numbered square markers, the pale-blue
- *           (#DEF0FF) panels, and the deck's footline - author left, n/N right.
  *  preview  What the notebook preview shows: Newsreader, unnumbered headings,
  *           open paragraph spacing.
  */
-export type PdfStyle = 'article' | 'thesis' | 'preview';
+export type PdfStyle = 'article' | 'preview';
 
-/** Old profile names, still sent by older clients, map onto the styles. */
+/**
+ * Old profile names, still sent by older clients, map onto the styles. The
+ * Thesis style was retired; asking for it (or 'full') gets the Article.
+ */
 export function pdfStyleFor(profile: string | undefined): PdfStyle {
-  if (profile === 'full' || profile === 'thesis') return 'thesis';
   if (profile === 'minimal' || profile === 'preview') return 'preview';
   return 'article';
 }
 
 const CM = `KaTeX_Main, 'Latin Modern Roman', 'CMU Serif', 'Computer Modern', Georgia, serif`;
 const CM_TT = `KaTeX_Typewriter, 'Latin Modern Mono', 'CMU Typewriter Text', 'Courier New', monospace`;
-const SANS = `'Geist', 'Figtree', 'Helvetica Neue', Arial, sans-serif`;
 const SERIF_PREVIEW = `'Newsreader', 'Iowan Old Style', Georgia, serif`;
-const NAVY = '#000061';
-const NAVY_2 = '#000080';
-const PANEL = '#def0ff';
-const PANEL_EDGE = '#b9d6f5';
 
 /** Page margins per style (top right bottom left), leaving room for the running head and foot. */
 export function pdfMargins(style: PdfStyle): { top: string; right: string; bottom: string; left: string } {
-  if (style === 'thesis') return { top: '2.4cm', right: '2.2cm', bottom: '2.3cm', left: '2.2cm' };
   if (style === 'preview') return { top: '2.4cm', right: '2.4cm', bottom: '2.4cm', left: '2.4cm' };
   // article: LaTeX's a4paper margins are wide; this keeps a ~75-character measure at 11pt.
   return { top: '2.8cm', right: '2.9cm', bottom: '2.8cm', left: '2.9cm' };
@@ -169,13 +162,13 @@ export function getPdfStyles(
   // The page's own formatting settings, when the writer set them, still
   // apply; the style supplies everything else. A typeface setting only
   // counts in the Preview style - Article is Computer Modern by definition.
-  const size = fontSize && fontSize !== '1rem' ? fontSize : style === 'article' ? '11pt' : style === 'thesis' ? '10.5pt' : '11.5pt';
-  const leading = lineHeight || (style === 'article' ? '1.36' : style === 'thesis' ? '1.5' : '1.62');
+  const size = fontSize && fontSize !== '1rem' ? fontSize : style === 'article' ? '11pt' : '11.5pt';
+  const leading = lineHeight || (style === 'article' ? '1.36' : '1.62');
   const align = textAlign && textAlign !== 'left' ? textAlign : style === 'article' ? 'justify' : 'left';
   const previewFace = FONT_FAMILY.test((bodyFont || '').trim()) && style === 'preview' && bodyFont !== 'Figtree' && bodyFont !== 'Inter'
     ? `'${bodyFont.trim()}', ${SERIF_PREVIEW}` : SERIF_PREVIEW;
-  const body = style === 'article' ? CM : style === 'thesis' ? SANS : previewFace;
-  const paraGap = paragraphSpacing || (style === 'preview' ? '0.85em' : style === 'thesis' ? '0.6em' : '0');
+  const body = style === 'article' ? CM : previewFace;
+  const paraGap = paragraphSpacing || (style === 'preview' ? '0.85em' : '0');
 
   // ---- Shared bones: every style ------------------------------------------
   const base = `
@@ -254,12 +247,7 @@ export function getPdfStyles(
     p + p { text-indent: 1.5em; }
     .ltx-1 + p, .ltx-2 + p, .ltx-3 + p { text-indent: 0; }
 
-    .title-block { text-align: center; margin: 0.4cm 0 1.5em; }
-    .title-block .doc-title { font-family: ${CM}; font-weight: 400; font-size: 17.3pt; line-height: 1.25; margin: 0 0 0.75em; letter-spacing: 0; }
-    .title-block .doc-author { font-size: 12pt; margin: 0 0 0.35em; }
-    .title-block .doc-date { font-size: 12pt; margin: 0; }
-    .title-block .doc-project { font-size: 10pt; font-variant: small-caps; letter-spacing: 0.06em; margin: 0 0 1.1em; color: #333; }
-
+    .content-body > :first-child { margin-top: 0; }
     h2.ltx-1 { font-family: ${CM}; font-size: 14.4pt; font-weight: 700; margin: 1.5em 0 0.65em; line-height: 1.25; counter-increment: sec; counter-reset: subsec; border: 0; padding: 0; color: #000; }
     h3.ltx-2 { font-family: ${CM}; font-size: 12pt; font-weight: 700; margin: 1.25em 0 0.55em; line-height: 1.3; counter-increment: subsec; counter-reset: subsubsec; border: 0; padding: 0; color: #000; }
     h4.ltx-3 { font-family: ${CM}; font-size: 11pt; font-weight: 700; margin: 1.1em 0 0.45em; counter-increment: subsubsec; color: #000; }
@@ -284,51 +272,9 @@ export function getPdfStyles(
     .ltx-tt { font-size: 1em; }
   `;
 
-  // ---- Thesis: the Beamer deck, on A4 --------------------------------------
-  const thesis = `
-    body { counter-reset: sec; color: #161616; }
-    .title-block { margin: 0 0 1.8em; padding: 0 0 0.9em; border-bottom: 1.5pt solid ${PANEL_EDGE}; }
-    .title-block .doc-project { font-size: 9pt; font-weight: 600; letter-spacing: 0.02em; color: ${NAVY_2}; margin: 0 0 0.6em; }
-    .title-block .doc-title { font-family: ${SANS}; font-weight: 500; font-size: 22pt; line-height: 1.15; letter-spacing: -0.012em; color: ${NAVY}; margin: 0 0 0.45em; }
-    .title-block .doc-author { font-size: 10.5pt; color: ${NAVY_2}; margin: 0; display: inline; }
-    .title-block .doc-date { font-size: 10.5pt; color: #444; margin: 0; display: inline; }
-    .title-block .doc-date::before { content: '  ·  '; color: #999; white-space: pre; }
-
-    h2.ltx-1 { font-family: ${SANS}; font-size: 15pt; font-weight: 500; letter-spacing: -0.008em; color: ${NAVY}; margin: 1.6em 0 0.6em; padding: 0; border: 0; counter-increment: sec; counter-reset: subsec; display: flex; align-items: center; gap: 0.5em; }
-    h2.ltx-1:not(.ltx-nonum)::before { content: counter(sec); flex: none; display: inline-grid; place-items: center; width: 1.45em; height: 1.45em; font-size: 0.72em; font-weight: 600; color: #fff; background: ${NAVY_2}; border-radius: 2px; letter-spacing: 0; }
-    h3.ltx-2 { font-family: ${SANS}; font-size: 11.5pt; font-weight: 500; color: ${NAVY}; background: ${PANEL}; padding: 0.28em 0.6em; margin: 1.3em 0 0.6em; border: 0; border-radius: 2px; counter-increment: subsec; }
-    h3.ltx-2:not(.ltx-nonum)::before { content: counter(sec) "." counter(subsec) "  "; white-space: pre; color: ${NAVY_2}; font-weight: 600; }
-    h4.ltx-3 { font-family: ${SANS}; font-size: 10.5pt; font-weight: 600; color: ${NAVY_2}; margin: 1.1em 0 0.4em; }
-
-    strong, b { color: ${NAVY_2}; font-weight: 600; }
-    a[href^="http"] { color: ${NAVY_2}; text-decoration: underline; text-decoration-color: ${PANEL_EDGE}; text-underline-offset: 2px; }
-    ul { list-style-type: disc; }
-    li::marker { color: ${NAVY_2}; }
-
-    table { border: 0; font-size: 0.93em; }
-    th { background: ${PANEL}; color: ${NAVY}; font-weight: 600; border-bottom: 1pt solid ${PANEL_EDGE}; }
-    td { border-bottom: 0.5pt solid #dfe6ef; }
-    tr:last-child td { border-bottom: 1pt solid ${PANEL_EDGE}; }
-    .ltx-captag { color: ${NAVY}; font-weight: 600; }
-    .ltx-caption { color: #333; }
-
-    .ltx-abstract { margin: 0 0 1.6em; padding: 0.85em 1.1em; background: ${PANEL}; border: 0; border-radius: 4px; max-width: none; }
-    .ltx-abstract-title { font-family: ${SANS}; font-size: 9pt; font-weight: 600; text-transform: none; letter-spacing: 0.02em; color: ${NAVY}; text-align: left; margin: 0 0 0.35em; }
-    .ltx-abstract-body { font-family: ${SANS}; font-style: normal; font-size: 10pt; color: #1c1c3a; text-align: left; }
-    .ltx-quote { margin: 0.9em 0; padding: 0.6em 1em; background: #f3f8ff; border: 0; border-left: 2.5pt solid ${NAVY_2}; border-radius: 0 3px 3px 0; font-style: normal; color: #1c1c3a; font-size: inherit; }
-    .ltx-verbatim { margin: 0.8em 0; padding: 0.7em 0.9em; background: #f5f7fb; border: 0.5pt solid #dfe6ef; border-radius: 3px; font-size: 8.8pt; line-height: 1.45; color: #1c1c3a; }
-    .ltx-tt { color: #b20000; }
-    .ltx-env { padding: 0.65em 0.95em; background: #f3f8ff; border-radius: 3px; }
-    .ltx-env-name { color: ${NAVY}; }
-  `;
-
   // ---- Preview: the notebook preview on paper -----------------------------
   const preview = `
-    .title-block { margin: 0 0 1.6em; }
-    .title-block .doc-project { font-size: 9.5pt; color: #666; margin: 0 0 0.4em; }
-    .title-block .doc-title { font-family: ${previewFace}; font-weight: 500; font-size: 25pt; line-height: 1.1; letter-spacing: -0.015em; margin: 0 0 0.35em; color: #111; }
-    .title-block .doc-author, .title-block .doc-date { font-size: 10.5pt; color: #555; margin: 0; display: inline; }
-    .title-block .doc-date::before { content: '  ·  '; white-space: pre; }
+    .content-body > :first-child { margin-top: 0; }
     h2.ltx-1, h3.ltx-2, h4.ltx-3 { font-family: ${previewFace}; font-weight: 500; letter-spacing: -0.012em; color: #111; border: 0; padding: 0; }
     h2.ltx-1 { font-size: 17pt; margin: 1.5em 0 0.5em; }
     h3.ltx-2 { font-size: 13.5pt; margin: 1.3em 0 0.4em; }
@@ -345,19 +291,9 @@ export function getPdfStyles(
     a[href^="http"] { text-decoration: underline; text-decoration-color: #bbb; text-underline-offset: 2px; }
   `;
 
-  // ---- Title page (optional) ----------------------------------------------
-  const cover = `
-    .cover-page { height: 100%; min-height: 23cm; display: flex; flex-direction: column; justify-content: center; text-align: ${style === 'thesis' ? 'left' : 'center'}; }
-    .cover-page .cover-project { font-size: 10pt; letter-spacing: 0.06em; ${style === 'article' ? 'font-variant: small-caps;' : `font-weight: 600; color: ${style === 'thesis' ? NAVY_2 : '#666'};`} margin: 0 0 1.4cm; }
-    .cover-page .cover-title { text-align: inherit; font-size: ${style === 'article' ? '24.9pt' : '30pt'}; line-height: 1.18; font-weight: ${style === 'article' ? 400 : 500}; letter-spacing: ${style === 'article' ? '0' : '-0.015em'}; color: ${style === 'thesis' ? NAVY : '#000'}; margin: 0 0 0.5cm; font-family: ${style === 'article' ? CM : style === 'thesis' ? SANS : previewFace}; }
-    .cover-page .cover-rule { width: ${style === 'thesis' ? '3.2cm' : '100%'}; height: 0; border-top: ${style === 'thesis' ? `3pt solid ${PANEL_EDGE}` : '0.6pt solid #000'}; margin: ${style === 'thesis' ? '0 0 0.7cm' : '0 auto 0.7cm'}; }
-    .cover-page .cover-author { font-size: 14pt; margin: 0 0 0.25cm; color: ${style === 'thesis' ? NAVY_2 : '#000'}; }
-    .cover-page .cover-date { font-size: 12pt; color: #333; margin: 0; }
-  `;
-
   // ---- Summary page (several pages exported together) ---------------------
   const extras = `
-    .summary-page h2 { font-size: 15pt; margin: 0 0 1em; font-weight: ${style === 'article' ? 700 : 500}; color: ${style === 'thesis' ? NAVY : '#000'}; }
+    .summary-page h2 { font-size: 15pt; margin: 0 0 1em; font-weight: ${style === 'article' ? 700 : 500}; color: #000; }
     .summary-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.9em; }
     .summary-card { padding: 0.7em 0.9em; border-top: 0.8pt solid #000; }
     .summary-label { display: block; font-size: 9pt; color: #555; }
@@ -367,17 +303,18 @@ export function getPdfStyles(
     .toc-leader { flex: 1; border-bottom: 0.6pt dotted #777; }
   `;
 
-  const css = `${base}${style === 'article' ? article : style === 'thesis' ? thesis : preview}${cover}${extras}`;
+  const css = `${base}${style === 'article' ? article : preview}${extras}`;
   return { css, margin };
 }
 
 /**
- * Builds the full standalone export HTML (title page or title block, then
- * the rendered document) in the caller's intended order. `katexCssBlock`
- * must be a complete <style> tag with KaTeX's CSS and fonts inlined - the
- * Article style sets its text in those same Computer Modern files.
- * `fontCssBlock` carries the other faces (Geist, Newsreader) for the Thesis
- * and Preview styles, also inlined; without it they fall back gracefully.
+ * Builds the full standalone export HTML: the rendered document and nothing
+ * above it - no title page and no title, author, date or project block. The
+ * export's name lives in the running head (see buildPdfHeaderTemplate).
+ * `katexCssBlock` must be a complete <style> tag with KaTeX's CSS and fonts
+ * inlined - the Article style sets its text in those same Computer Modern
+ * files. `fontCssBlock` carries the other faces (Newsreader for Preview,
+ * Geist Mono for code), also inlined; without it they fall back gracefully.
  */
 export function buildNotebookExportHtml(
   pages: ExportPage[],
@@ -393,7 +330,6 @@ export function buildNotebookExportHtml(
   // markup - scrub each to plain text before interpolation.
   const safeNotebookTitle = sanitizePlainText(options.notebookTitle) || 'Notebook';
   const safeAuthor = sanitizePlainText(options.authorName) || '';
-  const safeProjectName = options.projectName ? sanitizePlainText(options.projectName) : null;
 
   const { css: styles, margin } = getPdfStyles(
     options.profile,
@@ -405,24 +341,6 @@ export function buildNotebookExportHtml(
     firstPageMeta?.paragraphSpacing,
     firstPageMeta?.textAlign
   );
-
-  // \today, as LaTeX prints it: "3 November 2026".
-  const today = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-
-  let coverPageHtml = '';
-  if (options.includeCover) {
-    const title = isSingle ? sanitizePlainText(pages[0].title) || safeNotebookTitle : safeNotebookTitle;
-    coverPageHtml = `
-      <section class="cover-page">
-        ${safeProjectName ? `<p class="cover-project">${safeProjectName}</p>` : ''}
-        <h1 class="cover-title">${title}</h1>
-        <div class="cover-rule"></div>
-        ${safeAuthor ? `<p class="cover-author">${safeAuthor}</p>` : ''}
-        <p class="cover-date">${today}</p>
-      </section>
-      <div class="page-break"></div>
-    `;
-  }
 
   let summaryPageHtml = '';
   if (!isSingle && options.includeSummary) {
@@ -452,19 +370,8 @@ export function buildNotebookExportHtml(
     const tags = page.tags && page.tags.length > 0
       ? `<p class="doc-tags">${page.tags.map(t => sanitizePlainText(t)).join(' · ')}</p>`
       : '';
-    // \maketitle: on the first page unless a title page already says it.
-    const titleBlock = options.includeCover && index === 0 ? '' : `
-      <header class="title-block">
-        ${style !== 'article' && safeProjectName ? `<p class="doc-project">${safeProjectName}</p>` : ''}
-        <h1 class="doc-title">${sanitizePlainText(page.title)}</h1>
-        ${safeAuthor ? `<p class="doc-author">${safeAuthor}</p>` : ''}
-        <p class="doc-date">${today}</p>
-        ${style === 'article' && safeProjectName ? `<p class="doc-project" style="margin:0.5em 0 0">${safeProjectName}</p>` : ''}
-      </header>
-    `;
     pagesHtml += `
       <article id="page-${page.id}" class="notebook-page-pdf">
-        ${titleBlock}
         ${tags}
         <div class="content-body ${layoutClass(options.layout)}">${parsedContent}</div>
       </article>
@@ -472,7 +379,20 @@ export function buildNotebookExportHtml(
     `;
   });
 
-  const docTitle = isSingle ? `${sanitizePlainText(pages[0].title)} - ${safeNotebookTitle}` : safeNotebookTitle;
+  // Chromium draws the running head and foot in documents of their own,
+  // without waiting for their fonts: a face the page hasn't already loaded
+  // prints as nothing at all. The Article head is italic Computer Modern,
+  // which a document often never uses - so it came out as a bare rule. These
+  // hidden samples make the page load every face the head and foot use.
+  const headFootFaces = style === 'article'
+    ? [`font-family:${CM}`, `font-family:${CM};font-style:italic`]
+    : [`font-family:${SERIF_PREVIEW}`];
+  const fontPreload = headFootFaces
+    .map((css) => `<span class="pdf-font-preload" aria-hidden="true" style="${css.replace(/"/g, "'")}">Aa1</span>`)
+    .join('');
+
+  // The PDF's own title (what a viewer shows in its title bar) is the export's name.
+  const docTitle = safeNotebookTitle;
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -486,10 +406,11 @@ export function buildNotebookExportHtml(
       ${styles}
       ${options.layout === 'minutes' ? minutesPrintCss() : ''}
       @page { size: A4; margin: ${margin}; }
+      .pdf-font-preload { position: absolute; left: -9999px; top: 0; visibility: hidden; font-size: 9pt; }
     </style>
   </head>
   <body class="pdf-${style}">
-    ${coverPageHtml}${summaryPageHtml}${pagesHtml}
+    ${fontPreload}${summaryPageHtml}${pagesHtml}
   </body>
 </html>`;
 }
@@ -502,22 +423,16 @@ export function buildNotebookExportHtml(
  *
  *   article  head: title in italic small caps, project right, a hairline;
  *            foot: the page number, centred - LaTeX's \pagestyle{headings}.
- *   thesis   foot: author left, n/N right in navy - the deck's footline.
- *   preview  foot: the title left, the page number right.
+ *   preview  head: the name, right; foot: the name left, "n of N" right.
  */
-export function buildPdfFooterTemplate(notebookTitle: string, opts: { profile?: string; author?: string; fontCss?: string } = {}): string {
+export function buildPdfFooterTemplate(notebookTitle: string, opts: { profile?: string; fontCss?: string } = {}): string {
   const style = pdfStyleFor(opts.profile);
   const m = pdfMargins(style);
   const title = sanitizePlainText(notebookTitle);
-  const author = sanitizePlainText(opts.author || '');
   const fontCss = opts.fontCss ? `<style>${opts.fontCss}</style>` : '';
   if (style === 'article') {
     return `${fontCss}<div style="width:100%;margin:0 ${m.right} 0 ${m.left};font-family:${CM};font-size:10pt;color:#000;text-align:center;">`
       + `<span class="pageNumber"></span></div>`;
-  }
-  if (style === 'thesis') {
-    return `${fontCss}<div style="width:100%;margin:0 ${m.right} 0 ${m.left};font-family:${SANS};font-size:7.5pt;color:${NAVY_2};display:flex;justify-content:space-between;align-items:center;">`
-      + `<span>${author || title}</span><span style="color:${NAVY}"><span class="pageNumber"></span>/<span class="totalPages"></span></span></div>`;
   }
   return `${fontCss}<div style="width:100%;margin:0 ${m.right} 0 ${m.left};font-family:${SERIF_PREVIEW};font-size:8pt;color:#666;display:flex;justify-content:space-between;">`
     + `<span>${title}</span><span><span class="pageNumber"></span> of <span class="totalPages"></span></span></div>`;
@@ -533,9 +448,5 @@ export function buildPdfHeaderTemplate(notebookTitle: string, opts: { profile?: 
     return `${fontCss}<div style="width:100%;margin:0 ${m.right} 0 ${m.left};padding-bottom:3pt;border-bottom:0.4pt solid #000;font-family:${CM};font-size:9pt;font-style:italic;color:#000;display:flex;justify-content:space-between;">`
       + `<span style="font-variant:small-caps;letter-spacing:0.03em">${title}</span><span>${project}</span></div>`;
   }
-  if (style === 'thesis') {
-    return `${fontCss}<div style="width:100%;margin:0 ${m.right} 0 ${m.left};font-family:${SANS};font-size:7.5pt;color:${NAVY_2};display:flex;justify-content:space-between;padding-bottom:3pt;border-bottom:0.75pt solid ${PANEL_EDGE};">`
-      + `<span>${title}</span><span>${project}</span></div>`;
-  }
-  return `${fontCss}<div style="width:100%;margin:0 ${m.right} 0 ${m.left};font-family:${SERIF_PREVIEW};font-size:8pt;color:#888;text-align:right;">${project || title}</div>`;
+  return `${fontCss}<div style="width:100%;margin:0 ${m.right} 0 ${m.left};font-family:${SERIF_PREVIEW};font-size:8pt;color:#888;text-align:right;">${title}</div>`;
 }

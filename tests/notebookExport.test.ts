@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildNotebookExportHtml, buildPdfFooterTemplate, buildPdfHeaderTemplate, pdfStyleFor, type ExportOptions } from '@/lib/notebookExport';
+import { cleanExportName } from '@/app/notebook/notebookHelpers';
 
 /**
  * The HTML the PDF export hands to Chromium. The PDF itself is checked end to
@@ -14,7 +15,6 @@ const OPTIONS: ExportOptions = {
   profile: 'research',
   titleFont: 'Raleway',
   bodyFont: 'Inter',
-  includeCover: false,
   includeHeader: true,
   includeFooter: true,
   includeSummary: false,
@@ -55,10 +55,6 @@ describe('notebook PDF export HTML', () => {
     expect(build('Text')).not.toMatch(/Page \d+ of \d+/);
     // Article: LaTeX's plain page number, centred.
     expect(buildPdfFooterTemplate('Pt catalyst stability')).toContain('class="pageNumber"');
-    // Thesis: the deck's footline - author left, n/N right.
-    const thesis = buildPdfFooterTemplate('Pt catalyst stability', { profile: 'thesis', author: 'Suhas' });
-    expect(thesis).toContain('Suhas');
-    expect(thesis).toMatch(/class="pageNumber"><\/span>\/<span class="totalPages"/);
     // Preview: the title and "n of N".
     const preview = buildPdfFooterTemplate('Pt catalyst stability', { profile: 'preview' });
     expect(preview).toContain('Pt catalyst stability');
@@ -76,15 +72,17 @@ describe('notebook PDF export HTML', () => {
     expect(html).toMatch(/h2\.ltx-1:not\(\.ltx-nonum\)::before \{ content: counter\(sec\)/); // numbered sections
     expect(html).toContain('ltx-1 ltx-nonum'); // \section* stays unnumbered
     expect(html).toContain('text-align: justify');
-    expect(html).toMatch(/class="title-block"[\s\S]*Suhas[\s\S]*\d{4}/); // \maketitle: title, author, date
+    expect(html).not.toContain('title-block'); // nothing printed above the document
   });
 
   it('maps old profile names onto the styles', () => {
     expect(pdfStyleFor('research')).toBe('article');
     expect(pdfStyleFor(undefined)).toBe('article');
-    expect(pdfStyleFor('full')).toBe('thesis');
     expect(pdfStyleFor('minimal')).toBe('preview');
-    expect(build('x', { profile: 'thesis' })).toContain('#000061');
+    // Thesis was retired: old requests for it get the Article.
+    expect(pdfStyleFor('thesis')).toBe('article');
+    expect(pdfStyleFor('full')).toBe('article');
+    expect(build('x', { profile: 'thesis' })).not.toContain('#000061');
   });
 
   it('prints coloured text in its colour instead of dropping it', () => {
@@ -100,6 +98,43 @@ python analyse.py --input xrd/batch7_humid_600C_4h_argon.xy --scherrer-k 0.94 --
 \end{verbatim}`);
     expect(html).toMatch(/pre\s*\{[^}]*white-space:\s*pre-wrap/);
     expect(html).toContain('results/batch7.json');
+  });
+});
+
+describe('the export name', () => {
+  it('prints nothing above the document: no title, author, date, project or title page', () => {
+    const html = build(String.raw`\section{Results}
+Text.`);
+    const body = html.slice(html.indexOf('<body'));
+    expect(body).not.toMatch(/title-block|cover-page|doc-title|doc-author|doc-date|doc-project/);
+    expect(body).not.toContain('Suhas');
+    expect(body).not.toContain('Thesis');
+    expect(body).not.toMatch(/>\s*Notebook\s*</);
+    expect(body).not.toMatch(/\b20\d\d\b/);
+  });
+
+  it('is the running head, the foot and the PDF title, in place of "Notebook"', () => {
+    expect(buildPdfHeaderTemplate('Group meetings 2026')).toContain('Group meetings 2026');
+    expect(buildPdfHeaderTemplate('Group meetings 2026', { profile: 'preview' })).toContain('Group meetings 2026');
+    expect(buildPdfFooterTemplate('Group meetings 2026', { profile: 'preview' })).toContain('Group meetings 2026');
+    expect(build('x', { notebookTitle: 'Group meetings 2026' })).toContain('<title>Group meetings 2026</title>');
+  });
+
+  it('makes the page load every face the running head and foot are set in', () => {
+    // Otherwise Chromium prints the head before its font loads, and it comes out blank.
+    const article = build('x');
+    expect(article).toMatch(/class="pdf-font-preload"[^>]*font-family:KaTeX_Main[^>]*font-style:italic/);
+    expect(article).toMatch(/\.pdf-font-preload \{[^}]*visibility: hidden/);
+    expect(build('x', { profile: 'preview' })).toMatch(/class="pdf-font-preload"[^>]*Newsreader/);
+  });
+
+  it('saves under the name as typed, minus what file systems refuse', () => {
+    expect(cleanExportName('Group meetings – Nov 2026')).toBe('Group meetings – Nov 2026');
+    expect(cleanExportName('  Weekly   MOM  ')).toBe('Weekly MOM');
+    expect(cleanExportName('Report.pdf')).toBe('Report');
+    expect(cleanExportName('a/b\\c:d*e?f"g<h>i|j')).toBe('abcdefghij');
+    expect(cleanExportName('...')).toBe('');
+    expect(cleanExportName('   ')).toBe('');
   });
 });
 
