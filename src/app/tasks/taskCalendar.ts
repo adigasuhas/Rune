@@ -68,6 +68,7 @@ type CalendarTask = {
   status?: string;
   priority?: string;
   estimatedTime?: number | null;
+  actualTime?: number;
   startTime?: string | null;
   endTime?: string | null;
 };
@@ -107,7 +108,17 @@ export function groupTasksByDay<T extends CalendarTask>(tasks: T[], events: Slot
   return byDay;
 }
 
-/** Hours planned on a day: the sum of its tasks' estimates. */
+/**
+ * The hours a task takes up in the plan: a finished task's recorded time
+ * (a 3h task done in 2.5h counts 2.5h), otherwise its estimate. A finished
+ * task with no recorded time keeps its estimate.
+ */
+export function taskPlanHours(task: { status?: string; estimatedTime?: number | null; actualTime?: number | null }): number {
+  if (task.status === 'COMPLETED' && task.actualTime && task.actualTime > 0) return task.actualTime;
+  return task.estimatedTime && task.estimatedTime > 0 ? task.estimatedTime : 0;
+}
+
+/** Hours planned on a day: the sum of its tasks' hours (actual time for finished ones). */
 export function plannedHours(entries: Array<{ task: CalendarTask }>): number {
-  return Math.round(entries.reduce((h, e) => h + (e.task.estimatedTime && e.task.estimatedTime > 0 ? e.task.estimatedTime : 0), 0) * 10) / 10;
+  return Math.round(entries.reduce((h, e) => h + taskPlanHours(e.task), 0) * 10) / 10;
 }

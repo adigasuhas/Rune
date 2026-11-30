@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { monthGrid, shiftMonth, addDays, monthOf, groupTasksByDay, plannedHours } from '@/app/tasks/taskCalendar';
+import { monthGrid, shiftMonth, addDays, monthOf, groupTasksByDay, plannedHours, taskPlanHours } from '@/app/tasks/taskCalendar';
 
 describe('monthGrid', () => {
   it('starts on Monday and pads with the neighbouring months', () => {
@@ -59,5 +59,15 @@ describe('groupTasksByDay', () => {
 
   it('sums planned hours', () => {
     expect(plannedHours([task('a', { estimatedTime: 1.5 }), task('b', { estimatedTime: 0.25 }), task('c', { estimatedTime: null })].map((t) => ({ task: t })))).toBe(1.8);
+  });
+
+  it('counts a finished task at the time it actually took', () => {
+    const doneEarly = task('d', { status: 'COMPLETED', estimatedTime: 3, actualTime: 2.5 });
+    const doneUntimed = task('u', { status: 'COMPLETED', estimatedTime: 1, actualTime: 0 });
+    const open = task('o', { estimatedTime: 2, actualTime: 0.5 });
+    expect(taskPlanHours(doneEarly)).toBe(2.5);
+    expect(taskPlanHours(doneUntimed)).toBe(1);
+    expect(taskPlanHours(open)).toBe(2);
+    expect(plannedHours([doneEarly, doneUntimed, open].map((t) => ({ task: t })))).toBe(5.5);
   });
 });

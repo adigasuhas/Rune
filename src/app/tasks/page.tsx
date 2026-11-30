@@ -52,7 +52,7 @@ import type { Goal, Project, AssignableMember, Task } from './types';
 import { getTaskElapsed, formatElapsedMinutes, getTaskSlotIntervals, currentSlot, formatSlotWindow, suggestEndTime } from '@/lib/taskElapsed';
 import { TaskCalendar, type DayInfo } from '@/components/tasks/TaskCalendar';
 import { DayAgenda } from '@/components/tasks/DayAgenda';
-import { groupTasksByDay, monthGrid, monthOf } from './taskCalendar';
+import { groupTasksByDay, monthGrid, monthOf, taskPlanHours } from './taskCalendar';
 import { anchorForToday, getHourInTimezone, getTimeInTimezone, validateInternalSlots, getOverlaps, tasksOnDate, countByStatusTab } from './taskHelpers';
 import { formatNumber } from '@/lib/numberFormat';
 
@@ -968,8 +968,14 @@ export default function TasksPage() {
                   const linkedProject = projects.find(p => p.id === task.projectId);
                   const postponeCount = getPostponeCount(task);
                   const expanded = !!expandedPostponeTaskIds[task.id];
-                  const mins = Math.round((task.estimatedTime || 0) * 60);
+                  // A finished task shows the time it actually took (a 3h
+                  // task done in 2.5h reads 2h30m); the rest show the estimate.
+                  const mins = Math.round(taskPlanHours(task) * 60);
                   const durStr = mins <= 0 ? '–' : mins < 60 ? `${mins}m` : (mins % 60 ? `${Math.floor(mins / 60)}h${mins % 60}m` : `${Math.floor(mins / 60)}h`);
+                  const showsActual = isCompleted && (task.actualTime || 0) > 0;
+                  const durTitle = showsActual
+                    ? `Took ${formatHours(task.actualTime)}${task.estimatedTime > 0 ? ` · ${formatHours(task.estimatedTime)} planned` : ''}`
+                    : task.estimatedTime > 0 ? `${formatHours(task.estimatedTime)} planned` : 'No estimate';
                   return (
                     <div key={task.id} id={`task-row-${task.id}`}>
                       <div
@@ -1057,7 +1063,7 @@ export default function TasksPage() {
                           <span className={`hidden md:inline w-14 text-right text-[12.5px] font-medium ${task.priority === 'CRITICAL' ? 'text-danger' : task.priority === 'HIGH' ? 'text-warning' : 'text-ink-faint'}`} title={`${task.priority.toLowerCase()} priority · effort ${task.effort} · impact ${task.impact}`}>
                             <span className="sr-only">Priority </span>{task.priority === 'CRITICAL' ? 'Critical' : task.priority === 'HIGH' ? 'High' : task.priority === 'MEDIUM' ? 'Medium' : 'Low'}
                           </span>
-                          <span className="text-[13px] text-ink-secondary tabular-nums w-12 text-right">{durStr}</span>
+                          <span className="text-[13px] text-ink-secondary tabular-nums w-12 text-right" title={durTitle}>{durStr}</span>
 
                           <div className="hidden group-hover:flex group-focus-within:flex items-center gap-0.5">
                             {linkedProject?.teamId && (
@@ -1252,15 +1258,15 @@ export default function TasksPage() {
     return out;
   }, [view, schedule, events, userTimezone, shownMonth, todayStr, tasksByDateMap]);
 
-  // Hours planned per day (the sum of estimates), for the week strip and
-  // the To do heading. Follows the project / priority / search filters, like
-  // the list it sits above.
+  // Hours per day (estimates, or the actual time of finished tasks), for the
+  // week strip and the To do heading. Follows the project / priority / search
+  // filters, like the list it sits above.
   const plannedByDay = React.useMemo(() => {
     const out: Record<string, number> = {};
     for (const t of tasks) {
       if (!matchesFilters(t)) continue;
       const k = getLocalDateString(t.date, userTimezone);
-      if (k) out[k] = (out[k] ?? 0) + (t.estimatedTime > 0 ? t.estimatedTime : 0);
+      if (k) out[k] = (out[k] ?? 0) + taskPlanHours(t);
     }
     return out;
   }, [tasks, matchesFilters, userTimezone]);
