@@ -53,7 +53,7 @@ import { AwayControl } from '@/components/time/AwayControl';
 import { useAwaySessions } from '@/lib/useAwaySessions';
 import { announceTaskCompleted } from '@/lib/taskCompletion';
 import { sessionSpan } from '@/lib/activityTime';
-import { columnPlacement, EVENT_GAP_PX, layoutDayEvents, TOP_INSET_PX } from '@/lib/dayTimeline';
+import { awayBlocksForDay, columnPlacement, EVENT_GAP_PX, layoutDayEvents, TOP_INSET_PX } from '@/lib/dayTimeline';
 
 interface Goal {
   id: string;
@@ -924,6 +924,23 @@ function DashboardPage() {
 
     return positioned;
   };
+
+  // Breaks and brain drain on the selected day, as citron stripes behind the
+  // planned blocks. Re-read each minute (currentTimeMins) so a running one grows.
+  const awayBlocks = useMemo(() => {
+    if (!awaySessions.length) return [];
+    const dayStart = parseDateInTimezone(selectedDate, userTimezone);
+    const next = new Date(`${selectedDate}T12:00:00Z`);
+    next.setUTCDate(next.getUTCDate() + 1);
+    const dayEnd = parseDateInTimezone(next.toISOString().slice(0, 10), userTimezone);
+    const spans = awaySessions.flatMap((s) => {
+      const span = sessionSpan(s);
+      return span ? [{ id: s.id, kind: s.kind, start: span.start, end: span.end, running: !s.end }] : [];
+    });
+    return awayBlocksForDay(spans, dayStart, dayEnd, (d) => getMinutesFromStartOfDay(d.toISOString()));
+    // getMinutesFromStartOfDay reads userTimezone, which is listed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [awaySessions, selectedDate, userTimezone, currentTimeMins]);
 
   const handleTimelineDragOver = (e: React.DragEvent) => {
     e.preventDefault();
@@ -2293,6 +2310,23 @@ function DashboardPage() {
                       <div className="flex-1 border-t border-danger/80 shadow-sm" />
                     </div>
                   )}
+
+                  {awayBlocks.map((b) => {
+                    const hhmm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+                    const label = `${b.kind === 'BREAK' ? 'Break' : 'Brain drain'}, ${hhmm(b.startMins)} to ${b.running ? 'now' : hhmm(b.endMins)}`;
+                    return (
+                      <div
+                        key={`away-${b.id}`}
+                        role="img"
+                        aria-label={label}
+                        title={label}
+                        data-away-block={b.kind}
+                        data-running={b.running ? '' : undefined}
+                        className="away-block absolute left-1 right-1 pointer-events-auto"
+                        style={{ top: `${(b.startMins / 60) * HOUR_HEIGHT + TOP_INSET_PX}px`, height: `${Math.max(((b.endMins - b.startMins) / 60) * HOUR_HEIGHT - TOP_INSET_PX, 4)}px` }}
+                      />
+                    );
+                  })}
 
                   {getPositionedEvents(dayEvents).map(({ event, top, height, left, width, overlaps, startMins, endMins }) => {
                     const sessionMeta = SESSION_TYPE_META[normalizeSessionType(event.sessionType)];

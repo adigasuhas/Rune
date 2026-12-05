@@ -81,6 +81,8 @@
   --time-work: #1f7a50;
   --time-break: #2f86c0;
   --time-drain: #c27f25;
+  /* Breaks and brain drain on Today's planner: citron, a hue no project colour uses (see src/lib/colors.ts). */
+  --away: #868807;
   /* Hours worked per day (activity graph), lightest to deepest: one hue,
      evenly spaced in lightness, the lightest still 2:1 on --paper. Validated
      as an ordinal ramp (dataviz validate_palette.js --ordinal) in both themes. */
@@ -161,6 +163,7 @@
   --time-work: #3f9e72;
   --time-break: #3f8fd0;
   --time-drain: #bb7f26;
+  --away: #c2c43f;
   --heat-1: #315846;
   --heat-2: #3b6b55;
   --heat-3: #447f65;
@@ -777,4 +780,32 @@ body {
 @media (prefers-reduced-motion: no-preference) {
   .project-row { animation: project-row-in 260ms var(--ease-out) both; animation-delay: calc(var(--row-i, 0) * 28ms); }
   @keyframes project-row-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+}
+
+/* Time away (a break or brain drain) on Today's planner: diagonal citron
+   stripes and nothing written - it marks the time without competing with
+   the work around it. The name and times are in the tooltip and label. */
+.away-block {
+  border-radius: 4px;
+  background-color: color-mix(in oklab, var(--away) 9%, transparent);
+  background-image: repeating-linear-gradient(-45deg, color-mix(in oklab, var(--away) 62%, transparent) 0 2px, transparent 2px 8px);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--away) 50%, transparent);
+}
+.away-block[data-running] {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 10px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 10px), transparent);
+}
+
+/* The heading the notebook outline just jumped to, in the preview: a soft
+   wash that fades, so the eye finds it without a lasting mark. */
+.outline-target {
+  border-radius: 4px;
+  animation: outline-target 1.8s ease-out;
+}
+@keyframes outline-target {
+  0%, 35% { background-color: color-mix(in oklab, var(--primary) 16%, transparent); box-shadow: -8px 0 0 color-mix(in oklab, var(--primary) 16%, transparent), 8px 0 0 color-mix(in oklab, var(--primary) 16%, transparent); }
+  100% { background-color: transparent; box-shadow: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .outline-target { animation: none; background-color: color-mix(in oklab, var(--primary) 16%, transparent); }
 }

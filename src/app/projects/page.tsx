@@ -14,6 +14,7 @@ import { useSpotlightCards } from '@/hooks/useSpotlightCards';
 import { Button, EmptyState, PageHeader, SectionHeader } from '@/components/ui';
 import { ProjectRow, EmphasisLegend, emphasisFor, type ProjectInvestment } from '@/components/projects/ProjectRow';
 import { tint } from '@/lib/projectEmphasis';
+import { PROJECT_REFLECTION_OPTIONS, fromReflectionOption, toReflectionOption, type ProjectReflectionOption } from '@/lib/reflectionPrompt';
 
 interface Goal {
   id: string;
@@ -54,6 +55,8 @@ const PROJECT_TEMPLATES: { name: string; description: string; objectives: string
 interface Project {
   id: string;
   name: string;
+  /** Reflection on finishing a task: true always, false never, null/absent = the owner's setting. */
+  askReflection?: boolean | null;
   description: string;
   goals: string;
   startDate?: string;
@@ -115,6 +118,7 @@ export default function ProjectsPage() {
   const [projStatus, setProjStatus] = useState<'ACTIVE' | 'ON_HOLD' | 'COMPLETED' | 'ARCHIVED'>('ACTIVE');
   const [projPriority, setProjPriority] = useState<'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL'>('MEDIUM');
   const [projColor, setProjColor] = useState('var(--border-strong)');
+  const [projReflection, setProjReflection] = useState<ProjectReflectionOption>('default');
   const [createNotebook, setCreateNotebook] = useState(true);
 
   // Team workspace picker - only settable at creation time (see
@@ -194,6 +198,7 @@ export default function ProjectsPage() {
     setProjStatus('ACTIVE');
     setProjPriority('MEDIUM');
     setProjColor('var(--border-strong)');
+    setProjReflection('default');
     setCreateNotebook(true);
     setProjGoalsList([]);
     setNewGoalText('');
@@ -211,6 +216,7 @@ export default function ProjectsPage() {
     setProjStatus(project.status);
     setProjPriority(project.priority || 'MEDIUM');
     setProjColor(project.color || 'var(--border-strong)');
+    setProjReflection(toReflectionOption(project.askReflection));
     setProjGoalsList(parseGoals(project.goals));
     setNewGoalText('');
     setIsModalOpen(true);
@@ -280,6 +286,7 @@ export default function ProjectsPage() {
       status: projStatus,
       priority: projPriority,
       color: projColor,
+      askReflection: fromReflectionOption(projReflection),
       createNotebook: !editingProject ? createNotebook : undefined,
       teamId: !editingProject && projTeamId ? projTeamId : undefined,
       collaboratorUserIds: !editingProject && projTeamId ? projCollaboratorIds : undefined
@@ -827,6 +834,31 @@ export default function ProjectsPage() {
                   ))}
                 </div>
               </div>
+
+              <fieldset>
+                <legend className="block text-[12.5px] font-semibold text-muted-foreground mb-2">Reflection when a task is finished</legend>
+                <div role="radiogroup" aria-label="Reflection when a task is finished" className="grid grid-cols-3 gap-1 rounded-[10px] border border-border bg-surface-raised p-1">
+                  {PROJECT_REFLECTION_OPTIONS.map((o) => {
+                    const on = projReflection === o.value;
+                    return (
+                      <label
+                        key={o.value}
+                        className={`flex min-h-9 cursor-pointer items-center justify-center rounded-[7px] px-2 text-center text-[12.5px] leading-tight transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring ${on ? 'bg-surface font-semibold text-foreground shadow-[0_0_0_1px_var(--border-strong)]' : 'text-ink-secondary hover:text-foreground'}`}
+                      >
+                        <input type="radio" name="proj-reflection" value={o.value} checked={on} onChange={() => setProjReflection(o.value)} className="sr-only" />
+                        {o.label}
+                      </label>
+                    );
+                  })}
+                </div>
+                <p className="mt-1.5 text-[11.5px] leading-snug text-ink-secondary">
+                  {projReflection === 'default'
+                    ? <>Uses <a href="/settings?section=taskPrefs" className="underline decoration-border-strong underline-offset-2 hover:text-foreground">Ask for a reflection</a> in your settings.</>
+                    : projReflection === 'ask'
+                      ? 'Every task finished in this project asks a few short questions, whatever your settings say.'
+                      : 'Finishing a task in this project never asks. You can still write one from the project’s time sheet in Analytics.'}
+                </p>
+              </fieldset>
 
               <div className="flex justify-end gap-3 pt-6 border-t border-border mt-8">
                 <button

@@ -1137,9 +1137,50 @@ export default function NotebookPage() {
     }
   };
 
+  // The preview's own copy of a section: the outline lists the document's
+  // \section/\subsection/\subsubsection headings in order, and the
+  // renderer draws them as h2.ltx-1 / h3.ltx-2 / h4.ltx-3 in that same order.
+  // If the two ever disagree (a heading the outline skips), fall back to the
+  // first heading of that level with the same text.
+  const findPreviewHeading = (entry: OutlineEntry): HTMLElement | null => {
+    const root = previewRef.current;
+    if (!root) return null;
+    const heads = Array.from(root.querySelectorAll<HTMLElement>('h2.ltx-1, h3.ltx-2, h4.ltx-3'));
+    const levelOf = (el: HTMLElement) => (el.tagName === 'H2' ? 1 : el.tagName === 'H3' ? 2 : 3);
+    const byOrder = heads[outline.indexOf(entry)];
+    if (byOrder && levelOf(byOrder) === entry.level) return byOrder;
+    const text = latexToPlainText(entry.text).replace(/\s+/g, ' ').trim().toLowerCase();
+    return heads.find((h) => levelOf(h) === entry.level && (h.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase().includes(text)) ?? null;
+  };
+
+  // Scrolls the preview pane (not the page) so the heading sits near its top,
+  // then marks it for a moment so the eye lands on it. Retries while the
+  // preview mounts or re-renders after a tab switch.
+  const scrollPreviewTo = (entry: OutlineEntry, attemptsLeft = 20) => {
+    const root = previewRef.current;
+    const head = findPreviewHeading(entry);
+    if (!root || !head) {
+      if (attemptsLeft > 0) setTimeout(() => scrollPreviewTo(entry, attemptsLeft - 1), 50);
+      return;
+    }
+    const top = head.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop - 16;
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    root.scrollTo({ top: Math.max(0, top), behavior: reduce ? 'auto' : 'smooth' });
+    head.classList.remove('outline-target');
+    void head.offsetWidth; // restart the highlight if it's the same heading again
+    head.classList.add('outline-target');
+    window.setTimeout(() => head.classList.remove('outline-target'), 1800);
+  };
+
+  // A section in the outline: the editor's cursor goes to it (Write and
+  // Split) and the preview scrolls to the same heading (Split and Preview).
+  // The view mode stays as it is.
   const jumpToOutlineEntry = (entry: OutlineEntry) => {
-    setViewMode((v) => (v === 'preview' ? 'split' : v));
-    runWhenEditorReady((editor) => editor.setCursorOffset(entry.offset));
+    if (viewMode !== 'edit') {
+      setPreviewTab('live');
+      requestAnimationFrame(() => scrollPreviewTo(entry));
+    }
+    if (viewMode !== 'preview') runWhenEditorReady((editor) => editor.setCursorOffset(entry.offset));
   };
 
   // Appends text to the end of the current document - used by "Add

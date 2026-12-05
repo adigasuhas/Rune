@@ -41,7 +41,7 @@ async function stopAnyRunning(request: APIRequestContext) {
   for (const s of running) await request.patch(`/api/activity-sessions/${s.id}`, { data: { stop: true } });
 }
 
-test('a break started on Today runs across a reload, stops anywhere, and never lands on the calendar', async ({ page }) => {
+test('a break started on Today runs across a reload, stops anywhere, and never becomes a calendar event', async ({ page }) => {
   await stopAnyRunning(page.request);
   await page.goto('/');
   await page.getByRole('button', { name: 'Step away' }).click();
@@ -68,7 +68,8 @@ test('a break started on Today runs across a reload, stops anywhere, and never l
   await expect(page.getByRole('button', { name: 'Step away' })).toBeVisible();
   expect(await (await page.request.get('/api/activity-sessions?running=1')).json()).toHaveLength(0);
 
-  // Nothing on the calendar: no event, and no block on the planner.
+  // Never a calendar event: no event, and no event block on the planner
+  // (time away is drawn as its own stripe - see today-away-blocks.spec.ts).
   const events = await (await page.request.get('/api/calendar')).json();
   expect(events.some((e: { title: string }) => /break|brain drain/i.test(e.title))).toBe(false);
   await expect(page.locator('[data-event-block]', { hasText: /Brain drain|Break/ })).toHaveCount(0);

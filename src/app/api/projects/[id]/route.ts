@@ -14,6 +14,8 @@ const updateSchema = z.object({
   deadline: z.string().max(60).nullable().optional(),
   progress: z.union([z.string(), z.number()]).optional(),
   color: z.string().max(32).optional(),
+  // Reflection when a task is finished: true always, false never, null = follow the owner's setting.
+  askReflection: z.boolean().nullable().optional(),
   visibleToSubgroup: z.boolean().optional(),
 });
 
@@ -111,6 +113,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     if (data.deadline !== undefined) updateData.deadline = data.deadline ? new Date(data.deadline) : null;
     if (data.progress !== undefined) updateData.progress = Number(data.progress);
     if (data.color !== undefined) updateData.color = data.color;
+    if (data.askReflection !== undefined) updateData.askReflection = data.askReflection;
     // Only meaningful on a team project.
     if (data.visibleToSubgroup !== undefined) {
       updateData.visibleToSubgroup = project.teamId ? data.visibleToSubgroup === true : false;

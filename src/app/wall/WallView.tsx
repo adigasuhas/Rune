@@ -3,12 +3,13 @@
 import { LoadError } from '@/components/LoadError';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Plus, X, Search, GripVertical } from 'lucide-react';
+import { Plus, X, Search, GripVertical, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
 import { NoteEditor } from '@/components/wall/NoteEditor';
 import { noteToPlainText } from '@/lib/noteRichText';
 import { moveId, orderProjects } from '@/lib/wallOrder';
 import { WALL_NOTE_COLORS, WALL_NOTE_SIZES, WallNoteSize } from '@/lib/colors';
 import { Button, EmptyState, PageHeader } from '@/components/ui';
+import { useUiPreference } from '@/lib/useUiPreference';
 
 interface Project {
   id: string;
@@ -41,6 +42,9 @@ export function WallView() {
   const [loadingNotes, setLoadingNotes] = useState(false);
 
   const canvasRef = useRef<HTMLDivElement>(null);
+  // Header folded away: the board takes the height the header gave up.
+  const [headerHidden, setHeaderHidden] = useUiPreference<boolean>('wall.headerHidden', false);
+  const boardHeight = headerHidden ? 'max(420px, calc(100dvh - 12.5rem))' : '68vh';
   const notesRef = useRef<WallNote[]>([]);
   useEffect(() => {
     notesRef.current = notes;
@@ -262,12 +266,23 @@ export function WallView() {
   };
 
   return (
-    <div className="space-y-6 text-foreground">
-      <PageHeader
-        className=""
-        title="Wall"
-        subtitle="Loose ideas, questions and references for a project - the things that aren't tasks yet. Double-click the board to add a note."
-      />
+    <div className={`text-foreground ${headerHidden ? 'space-y-4' : 'space-y-6'}`}>
+      {/* The page header folds away (remembered across devices) so the board
+          and the project tabs get the whole screen; the grid-rows trick
+          animates its height without measuring it. */}
+      <div
+        className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${headerHidden ? 'grid-rows-[0fr] opacity-0 -mb-4' : 'grid-rows-[1fr] opacity-100'}`}
+        inert={headerHidden}
+        aria-hidden={headerHidden || undefined}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <PageHeader
+            className=""
+            title="Wall"
+            subtitle="Loose ideas, questions and references for a project - the things that aren't tasks yet. Double-click the board to add a note."
+          />
+        </div>
+      </div>
 
       {loadingProjects ? (
         <div className="h-96 bg-surface-raised rounded-[14px] animate-pulse" />
@@ -315,6 +330,17 @@ export function WallView() {
                 </button>
               ))}
             </div>
+            <button
+              type="button"
+              onClick={() => setHeaderHidden(!headerHidden)}
+              aria-expanded={!headerHidden}
+              aria-label={headerHidden ? 'Show the Wall header' : 'Hide the Wall header'}
+              title={headerHidden ? 'Show the header' : 'Hide the header: just the projects and the board'}
+              className="mb-1.5 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[8px] px-2.5 text-[12.5px] text-ink-secondary transition-colors hover:bg-surface-sunken hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {headerHidden ? <ChevronsUpDown className="h-3.5 w-3.5" aria-hidden="true" /> : <ChevronsDownUp className="h-3.5 w-3.5" aria-hidden="true" />}
+              <span className="hidden sm:inline">{headerHidden ? 'Show header' : 'Hide header'}</span>
+            </button>
           </div>
           {orderError && <p role="alert" className="text-[13px] text-danger">Couldn’t save the new order. Try again.</p>}
 
@@ -361,14 +387,15 @@ export function WallView() {
           <div
             ref={canvasRef}
             onDoubleClick={handleCanvasDoubleClick}
-            className="wall-board relative w-full h-[68vh] overflow-auto rounded-[14px] border border-border bg-surface"
+            className="wall-board relative w-full overflow-auto rounded-[14px] border border-border bg-surface transition-[height] duration-300 ease-out motion-reduce:transition-none"
+            style={{ height: boardHeight }}
           >
             {!loadingNotes && notes.length === 0 && (
               <div className="sticky top-0 left-0 h-full flex items-center justify-center pointer-events-none z-10">
                 <EmptyState spot="wall" title={`Nothing on ${selectedProject?.name ?? 'this board'} yet`} message="Double-click anywhere on the board to pin a note: a question, a hunch, a paper to read." />
               </div>
             )}
-            <div className="relative" style={{ width: CANVAS_WIDTH, height: CANVAS_HEIGHT, marginTop: notes.length === 0 && !loadingNotes ? '-68vh' : 0 }}>
+            <div className="relative" style={{ width: CANVAS_WIDTH, height: CANVAS_HEIGHT, marginTop: notes.length === 0 && !loadingNotes ? `calc(-1 * ${boardHeight})` : 0 }}>
               {loadingNotes && (
                 <div className="absolute inset-0 grid place-items-center text-[13px] text-ink-faint">Loading the board…</div>
               )}

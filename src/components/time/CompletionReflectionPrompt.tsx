@@ -40,11 +40,15 @@ export function CompletionReflectionPrompt() {
       setError(null);
       setState('loading');
       try {
-        const res = await fetch(`/api/reflections/${detail.taskId}`);
+        // Finishing a task asks only if the project (or, failing that, the
+        // account) says to; editing from the time sheet always opens.
+        const res = await fetch(`/api/reflections/${detail.taskId}${editing ? '' : '?prompt=1'}`);
         // Someone else's task (a teammate's, on a shared project): theirs to reflect on.
         if (!res.ok) return;
-        const existing = await res.json();
+        const body = await res.json();
         if (req !== requestRef.current) return;
+        if (!editing && body?.ask === false) return;
+        const existing = editing ? body : body?.reflection;
         setAnswers(
           existing
             ? (Object.fromEntries(REFLECTION_PROMPTS.map(p => [p.key, existing[p.key] ?? ''])) as Answers)

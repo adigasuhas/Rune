@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { getSessionUser } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { getCurrentDateInTimezone } from '@/lib/dateUtils';
+import { shouldAskReflection } from '@/lib/reflectionPrompt';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,13 +24,25 @@ async function ownTask(taskId: string, userId: string) {
   return db.task.findFirst({ where: { id: taskId, userId }, select: { id: true, status: true, projectId: true } });
 }
 
-/** The reflection written for one of the caller's tasks, or null. */
-export async function GET(_req: Request, { params }: { params: Promise<{ taskId: string }> }) {
+/**
+ * The reflection written for one of the caller's tasks, or null. With
+ * `?prompt=1` (asked when a task is finished) it comes as
+ * `{ ask, reflection }`, where `ask` says whether to ask at all: the task's
+ * project setting if it has one, else the caller's own.
+ */
+export async function GET(req: Request, { params }: { params: Promise<{ taskId: string }> }) {
   const session = await getSessionUser();
   if (!session) return NextResponse.json({ error: 'Sign in to continue.' }, { status: 401 });
   const { taskId } = await params;
-  if (!(await ownTask(taskId, session.userId))) return NextResponse.json({ error: 'That task no longer exists.' }, { status: 404 });
-  return NextResponse.json(await db.taskReflection.findUnique({ where: { taskId } }));
+  const task = await ownTask(taskId, session.userId);
+  if (!task) return NextResponse.json({ error: 'That task no longer exists.' }, { status: 404 });
+  const reflection = await db.taskReflection.findUnique({ where: { taskId } });
+  if (new URL(req.url).searchParams.get('prompt') !== '1') return NextResponse.json(reflection);
+  const [project, setting] = await Promise.all([
+    task.projectId ? db.project.findUnique({ where: { id: task.projectId }, select: { askReflection: true } }) : null,
+    db.setting.findUnique({ where: { userId: session.userId }, select: { askReflection: true } }),
+  ]);
+  return NextResponse.json({ ask: shouldAskReflection(project?.askReflection, setting?.askReflection), reflection });
 }
 
 /**

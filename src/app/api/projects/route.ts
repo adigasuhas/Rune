@@ -14,6 +14,7 @@ const createSchema = z.object({
   status: z.string().max(50).optional(),
   priority: z.string().max(50).optional(),
   color: z.string().max(32).optional(),
+  askReflection: z.boolean().nullable().optional(),
   createNotebook: z.boolean().optional(),
   teamId: z.string().max(200).nullable().optional(),
   collaboratorUserIds: z.array(z.string().max(200)).optional(),
@@ -99,6 +100,7 @@ export async function POST(req: Request) {
         status: status || 'ACTIVE',
         priority: priority || 'MEDIUM',
         color: color || '#71717A',
+        askReflection: parsed.data.askReflection ?? null,
         userId: session.userId,
         teamId: teamId || null
       }

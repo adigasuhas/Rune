@@ -22,9 +22,10 @@ function partsIn(tz: string, d: Date) {
     const ymd = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
     const [y, m, day] = ymd.split('-').map(Number);
     const dayOfYear = Math.round((Date.UTC(y, m - 1, day) - Date.UTC(y, 0, 0)) / 86_400_000);
-    return { clock, period, date, hour, dayOfYear };
+    const weekday = new Date(Date.UTC(y, m - 1, day)).getUTCDay();
+    return { clock, period, date, hour, dayOfYear, weekday };
   } catch {
-    return { clock: d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), period: '', date: d.toDateString(), hour: d.getHours(), dayOfYear: 1 };
+    return { clock: d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), period: '', date: d.toDateString(), hour: d.getHours(), dayOfYear: 1, weekday: d.getDay() };
   }
 }
 
@@ -57,7 +58,7 @@ export function TodayHeader({
   const tz = timezoneLabel(timezone, now);
   const greeting = p.hour < 5 ? 'Still up' : p.hour < 12 ? 'Good morning' : p.hour < 18 ? 'Good afternoon' : 'Good evening';
   const first = name?.trim().split(/\s+/)[0];
-  const line = todayLine({ hour: p.hour, dayOfYear: p.dayOfYear, open, done, overdue, offDay });
+  const line = todayLine({ hour: p.hour, dayOfYear: p.dayOfYear, weekday: p.weekday, open, done, overdue, offDay });
 
   // One heading (the greeting), one line under it, then the when - date,
   // time and zone - as quiet supporting context rather than a widget.

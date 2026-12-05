@@ -236,6 +236,18 @@ export function ScheduleSettings({ value, onChange, workingDays, onApplyDays, ti
   const [status, setStatus] = React.useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const weeks = React.useMemo(() => monthGrid(month), [month]);
 
+  // The editor opens under the calendar - on a laptop screen that's below
+  // the fold, under the sticky Save bar, so picking a day looked like it
+  // opened a blank strip. Bring the editor into view and move focus to it.
+  const panelRef = React.useRef<HTMLDivElement>(null);
+  const [revealTick, setRevealTick] = React.useState(0);
+  React.useEffect(() => {
+    if (!revealTick || !panelRef.current) return;
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    panelRef.current.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'nearest' });
+    panelRef.current.focus({ preventScroll: true });
+  }, [revealTick]);
+
   const pick = (key: string, extend: boolean) => {
     setStatus(null);
     if (extend && range) {
@@ -243,6 +255,7 @@ export function ScheduleSettings({ value, onChange, workingDays, onApplyDays, ti
       return;
     }
     setRange({ from: key, to: key });
+    setRevealTick((n) => n + 1);
     setType(dayTypeOf(key, entries));
     const entry = entries.get(key);
     setReason(entry?.typed ? entry.comment : '');
@@ -464,7 +477,13 @@ export function ScheduleSettings({ value, onChange, workingDays, onApplyDays, ti
           </div>
 
           {range && (
-            <div role="group" aria-labelledby="sched-range-title" className="rounded-[14px] border border-border-strong bg-surface p-4 shadow-[var(--shadow-lg)] sm:p-5">
+            <div
+              ref={panelRef}
+              tabIndex={-1}
+              role="group"
+              aria-labelledby="sched-range-title"
+              className="scroll-mt-6 scroll-mb-28 rounded-[14px] border border-border-strong bg-surface p-4 shadow-[var(--shadow-lg)] outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-5"
+            >
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p id="sched-range-title" className="font-serif text-[18px] font-medium text-foreground">{rangeLabel}</p>

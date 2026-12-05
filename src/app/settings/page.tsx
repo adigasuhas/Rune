@@ -239,6 +239,7 @@ export default function SettingsPage() {
   // Settings Form States
   const [autoSyncTaskStatus, setAutoSyncTaskStatus] = useState(true);
   const [allowConcurrentTasks, setAllowConcurrentTasks] = useState(false);
+  const [askReflection, setAskReflection] = useState(true);
   const [taskNotificationsEnabled, setTaskNotificationsEnabled] = useState(true);
   const [notificationPreferences, setNotificationPreferences] = useState<Record<string, boolean>>({});
   
@@ -312,6 +313,7 @@ export default function SettingsPage() {
           setJobReminderDefaultMins(data.jobReminderDefaultMins !== undefined ? Number(data.jobReminderDefaultMins) : 15);
           setJobReminderRecurringMins(data.jobReminderRecurringMins !== undefined ? Number(data.jobReminderRecurringMins) : 10);
           setAllowConcurrentTasks(data.allowConcurrentTasks === true);
+          setAskReflection(data.askReflection !== false);
           setTaskNotificationsEnabled(data.taskNotificationsEnabled !== false);
           setNotificationPreferences(data.notificationPreferences || {});
           setShowOffDayWork(data.showOffDayWork === true);
@@ -361,6 +363,7 @@ export default function SettingsPage() {
     jobReminderDefaultMins,
     jobReminderRecurringMins,
     allowConcurrentTasks,
+    askReflection,
     taskNotificationsEnabled,
     notificationPreferences,
     showOffDayWork,
@@ -567,7 +570,7 @@ export default function SettingsPage() {
     { key: 'general', label: 'Profile and appearance', description: 'Your name, photo and time zone, and how Rune looks.', group: 'You', saves: true },
     { key: 'notifications', label: 'Notifications', description: 'What Rune tells you about, and when.', group: 'You', saves: true },
     { key: 'calendar', label: 'Schedule and time off', description: 'Your working day, when you’re available, your leave allowance, and which days are leave, sick leave or off. Today, Tasks and Analytics are built on these.', group: 'Your work', saves: true },
-    { key: 'taskPrefs', label: 'Tasks and planner', description: 'How tasks and calendar events stay in sync, and whether time slots can overlap.', group: 'Your work', saves: true },
+    { key: 'taskPrefs', label: 'Tasks and planner', description: 'How tasks and calendar events stay in sync, whether time slots can overlap, and whether finishing a task asks for a reflection.', group: 'Your work', saves: true },
     { key: 'integrations', label: 'Integrations', description: 'Access tokens for the Rune MCP server and the chat bots built on it.', group: 'Data and connections' },
     { key: 'dataExport', label: 'Backups', description: 'Automatic .zip backups of your notebooks and tasks, a one-off download, and restoring after data loss or a move.', group: 'Data and connections' },
     { key: 'advanced', label: 'Sign-in and security', description: 'Your password and recovery question, and running the setup steps again.', group: 'Account' },
@@ -762,6 +765,25 @@ export default function SettingsPage() {
                         checked={allowConcurrentTasks}
                         onChange={(e) => setAllowConcurrentTasks(e.target.checked)}
                         role="switch" aria-label={fieldMeta('allowConcurrentTasks').label} className="sr-only peer"
+                      />
+                      <div className="w-[38px] h-[22px] bg-surface-sunken peer-focus-visible:ring-2 peer-focus-visible:ring-ring/60 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background rounded-full peer peer-checked:after:translate-x-[18px] peer-checked:after:border-white after:content-[''] after:absolute after:top-[3px] after:left-[2px] after:bg-muted-foreground peer-checked:after:bg-white after:border-border-strong after:border after:rounded-full after:h-4 after:w-4 after:transition-colors peer-checked:bg-primary"></div>
+                    </label>
+                  </div>
+
+                  {/* Ask for a reflection Switch */}
+                  <div className="flex items-start justify-between p-4 bg-surface-sunken/40 border border-border rounded-md hover:border-border-strong transition-colors">
+                    <div className="space-y-1 pr-4">
+                      <h4 className="text-[13.5px] font-semibold text-foreground">{fieldMeta('askReflection').label}</h4>
+                      <p className="text-[12.5px] text-muted-foreground leading-normal">
+                        {fieldMeta('askReflection').description}
+                      </p>
+                    </div>
+                    <label className="relative inline-flex items-center cursor-pointer shrink-0 mt-1">
+                      <input
+                        type="checkbox"
+                        checked={askReflection}
+                        onChange={(e) => setAskReflection(e.target.checked)}
+                        role="switch" aria-label={fieldMeta('askReflection').label} className="sr-only peer"
                       />
                       <div className="w-[38px] h-[22px] bg-surface-sunken peer-focus-visible:ring-2 peer-focus-visible:ring-ring/60 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background rounded-full peer peer-checked:after:translate-x-[18px] peer-checked:after:border-white after:content-[''] after:absolute after:top-[3px] after:left-[2px] after:bg-muted-foreground peer-checked:after:bg-white after:border-border-strong after:border after:rounded-full after:h-4 after:w-4 after:transition-colors peer-checked:bg-primary"></div>
                     </label>

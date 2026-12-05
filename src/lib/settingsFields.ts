@@ -68,6 +68,13 @@ export const SETTINGS_FIELDS: SettingFieldDescriptor[] = [
     description: 'Let time slots overlap. You get a warning about conflicts instead of being blocked from saving.'
   },
   {
+    key: 'askReflection',
+    defaultValue: true,
+    section: 'taskPrefs',
+    label: 'Ask for a reflection',
+    description: 'When you finish a task, ask a few short questions about how it went. Each project can follow this or set its own.'
+  },
+  {
     key: 'taskNotificationsEnabled',
     defaultValue: true,
     section: 'notifications',

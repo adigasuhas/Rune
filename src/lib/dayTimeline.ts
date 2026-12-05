@@ -96,3 +96,37 @@ export function columnPlacement(column: number, columns: number): { left: string
     width: `calc(${share}% - ${inLeft + inRight}px)`,
   };
 }
+
+/**
+ * Breaks and brain drain on the planner: each session clipped to the day
+ * shown, in minutes from that day's midnight. `dayStart`/`dayEnd` are the
+ * day's bounds as instants; `minutesOf` gives an instant's wall-clock
+ * minutes in the user's zone (so blocks sit on the same grid as events,
+ * DST days included). Sessions shorter than a minute on this day are left
+ * out - a sliver nobody could see or point at.
+ */
+export interface AwayBlock {
+  id: string;
+  kind: 'BREAK' | 'BRAIN_DRAIN';
+  startMins: number;
+  endMins: number;
+  running: boolean;
+}
+
+export function awayBlocksForDay(
+  spans: Array<{ id: string; kind: 'BREAK' | 'BRAIN_DRAIN'; start: Date; end: Date; running: boolean }>,
+  dayStart: Date,
+  dayEnd: Date,
+  minutesOf: (d: Date) => number,
+): AwayBlock[] {
+  const out: AwayBlock[] = [];
+  for (const s of spans) {
+    if (s.end <= dayStart || s.start >= dayEnd) continue;
+    // `% 1440`: some formatters write midnight as hour 24.
+    const startMins = s.start <= dayStart ? 0 : minutesOf(s.start) % (24 * 60);
+    const endMins = s.end >= dayEnd ? 24 * 60 : minutesOf(s.end) % (24 * 60);
+    if (endMins - startMins < 1) continue;
+    out.push({ id: s.id, kind: s.kind, startMins, endMins, running: s.running });
+  }
+  return out.sort((a, b) => a.startMins - b.startMins);
+}

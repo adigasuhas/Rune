@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { timezoneLabel } from '@/lib/timezoneLabel';
-import { todayLine } from '@/lib/todayLines';
+import { LINES, linePool, todayLine } from '@/lib/todayLines';
 
 describe('timezoneLabel', () => {
   const d = new Date('2026-10-07T05:00:00Z');
@@ -26,7 +26,26 @@ describe('todayLine', () => {
     expect(seen.size).toBeGreaterThan(1);
   });
   it('reacts to the day', () => {
-    expect(todayLine({ ...base, open: 0, done: 4 })).toMatch(/done|cleared|Done/);
-    expect(todayLine({ ...base, offDay: true })).toMatch(/off|keep|Rest|needs/i);
+    expect(LINES.allDone).toContain(todayLine({ ...base, open: 0, done: 4 }));
+    expect(LINES.offDay).toContain(todayLine({ ...base, offDay: true }));
+    expect(LINES.momentum).toContain(todayLine({ ...base, open: 2, done: 3 }));
+    expect(linePool({ ...base, weekday: 1 })).toEqual(expect.arrayContaining(LINES.mondayMorning));
+    expect(linePool({ ...base, hour: 15, weekday: 5 })).toEqual(expect.arrayContaining(LINES.fridayAfternoon));
+    expect(linePool({ ...base, hour: 15, weekday: 3 })).toBe(LINES.afternoon);
+  });
+
+  it('has plenty to say, with no repeats and no shouting', () => {
+    const all = Object.values(LINES).flat();
+    expect(all.length).toBeGreaterThanOrEqual(80);
+    expect(new Set(all).size).toBe(all.length);
+    for (const line of all) {
+      expect(line).not.toMatch(/!/);
+      expect(line.length).toBeLessThanOrEqual(80);
+    }
+  });
+
+  it('varies through a working afternoon', () => {
+    const seen = new Set(Array.from({ length: 6 }, (_, h) => todayLine({ ...base, hour: 12 + h })));
+    expect(seen.size).toBeGreaterThanOrEqual(5);
   });
 });

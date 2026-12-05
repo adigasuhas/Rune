@@ -144,6 +144,9 @@ model Project {
   user                   User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
   tasks                  Task[]
   color                  String                @default("#71717A")
+  // Ask for a reflection when one of this project's tasks is finished:
+  // true always, false never, null = follow the owner's own setting.
+  askReflection          Boolean?
   notebooks              Notebook[]
   wallNotes              WallNote[]
   // Phase 7 Teams: null = personal project (unchanged, pre-Phase-7 behavior).
@@ -506,6 +509,7 @@ model Setting {
   jobReminderDefaultMins   Int             @default(15) // minutes after a job starts running before the first check-in reminder
   jobReminderRecurringMins Int             @default(10) // minutes between subsequent check-in reminders
   showOffDayWork           Boolean         @default(false) // include work logged on non-working days in analytics instead of shifting it to the nearest working day
+  askReflection            Boolean         @default(true) // ask for a reflection when a task is finished; a project can override it (Project.askReflection)
   // Time off: leave days allowed (null = not tracked), counted per calendar
   // year (YEAR) or across the availability dates (PERIOD); and the dates the
   // user is available at all (YYYY-MM-DD, either end open). See src/lib/timeOff.ts.
