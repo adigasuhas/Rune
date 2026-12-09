@@ -53,6 +53,7 @@ import { getTaskElapsed, formatElapsedMinutes, getTaskSlotIntervals, currentSlot
 import { TaskCalendar, type DayInfo } from '@/components/tasks/TaskCalendar';
 import { DayAgenda } from '@/components/tasks/DayAgenda';
 import { groupTasksByDay, monthGrid, monthOf, taskPlanHours } from './taskCalendar';
+import { initialSlotSelection, slotSelectionPlan } from './slotPicker';
 import { anchorForToday, getHourInTimezone, getTimeInTimezone, validateInternalSlots, getOverlaps, tasksOnDate, countByStatusTab } from './taskHelpers';
 import { formatNumber } from '@/lib/numberFormat';
 
@@ -169,10 +170,12 @@ export default function TasksPage() {
   // For tasks scheduled across multiple calendar time slots: lets the user
   // check off which specific slot(s) were actually done instead of only
   // being able to complete/reopen the task as a single all-or-nothing unit.
-  const [slotPickerModal, setSlotPickerModal] = useState<{ isOpen: boolean; task: Task | null }>({
-    isOpen: false,
-    task: null
-  });
+  // Ticks are staged in `selected` and saved together by the dialog's button
+  // (see ./slotPicker).
+  const [slotPickerModal, setSlotPickerModal] = useState<{
+    isOpen: boolean; task: Task | null; selected: Record<string, boolean>; saving: boolean;
+  }>({ isOpen: false, task: null, selected: {}, saving: false });
+  const closeSlotPicker = () => setSlotPickerModal({ isOpen: false, task: null, selected: {}, saving: false });
 
   // Export Modal States
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
@@ -614,7 +617,7 @@ export default function TasksPage() {
     // task as a single unit, so let the user pick exactly which slot(s) were
     // done instead of forcing all-or-nothing.
     if (taskEvents.length > 1) {
-      setSlotPickerModal({ isOpen: true, task });
+      setSlotPickerModal({ isOpen: true, task, selected: initialSlotSelection(taskEvents, task.status), saving: false });
       return;
     }
 
@@ -657,41 +660,55 @@ export default function TasksPage() {
     }
   };
 
-  // Marks one specific slot's CalendarEvent complete/incomplete, then derives
-  // the task's overall status from how many of its slots are now done
-  // (none -> PENDING, some -> IN_PROGRESS, all -> COMPLETED). Mirrors the
-  // equivalent calendar-view logic in src/app/page.tsx.
-  const toggleTaskSlotCompletion = async (taskId: string, slotEventId: string, completed: boolean) => {
+  // Saves the slot dialog: every slot whose tick changed, then the task's
+  // status, worked out once from the final selection.
+  const saveSlotSelection = async () => {
+    const task = slotPickerModal.task;
+    if (!task || slotPickerModal.saving) return;
+    const slots = events.filter((e: any) => e.taskId === task.id);
+    const plan = slotSelectionPlan(slots, slotPickerModal.selected);
+    setSlotPickerModal(prev => ({ ...prev, saving: true }));
     try {
-      const res = await fetch('/api/calendar', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: slotEventId, completed })
-      });
-      if (res.ok) {
-        const siblingSlots = events.filter((e: any) => e.taskId === taskId);
-        const completedCount = siblingSlots.reduce(
-          (n: number, e: any) => n + ((e.id === slotEventId ? completed : e.completed) ? 1 : 0),
-          0
-        );
-        const status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' =
-          completedCount === 0 ? 'PENDING' : completedCount === siblingSlots.length ? 'COMPLETED' : 'IN_PROGRESS';
-        const statusRes = await fetch(`/api/tasks/${taskId}`, {
+      const results = await Promise.all(plan.changes.map(c =>
+        fetch('/api/calendar', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ status })
-        });
-        const before = tasks.find(t => t.id === taskId);
-        if (statusRes.ok && status === 'COMPLETED' && before) announceTaskCompleted(before, before.status);
-        // Applied locally instead of setRefreshTrigger: the slot-picker modal
-        // stays open while a user checks several slots in a row, and
-        // refetching tasks/projects/settings/calendar after every single
-        // click made that feel slow. We already know the exact new state.
-        setEvents((prev: any[]) => prev.map(e => (e.id === slotEventId ? { ...e, completed } : e)));
-        setTasks(prev => prev.map(t => (t.id === taskId ? { ...t, status } : t)));
+          body: JSON.stringify({ id: c.id, completed: c.completed })
+        }).then(r => r.ok, () => false)
+      ));
+      if (results.some(ok => !ok)) {
+        setSlotPickerModal(prev => ({ ...prev, saving: false }));
+        setRefreshTrigger(prev => prev + 1);
+        toast('Not all slots were saved', 'Check them and try again.', 'error');
+        return;
+      }
+      // Sent even when no slot changed, so a task left out of step with its
+      // slots (every one done, task still In progress) is put right.
+      const statusRes = plan.status === task.status ? null : await fetch(`/api/tasks/${task.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: plan.status })
+      });
+      if (statusRes && !statusRes.ok) {
+        setSlotPickerModal(prev => ({ ...prev, saving: false }));
+        setRefreshTrigger(prev => prev + 1);
+        toast('Task status not saved', 'The slots were saved. Try again.', 'error');
+        return;
+      }
+      const changed = new Map(plan.changes.map(c => [c.id, c.completed]));
+      setEvents((prev: any[]) => prev.map(e => (changed.has(e.id) ? { ...e, completed: changed.get(e.id) } : e)));
+      setTasks(prev => prev.map(t => (t.id === task.id ? { ...t, status: plan.status } : t)));
+      closeSlotPicker();
+      // A refetch brings in the actual time the server recounts from the slots.
+      setRefreshTrigger(prev => prev + 1);
+      if (plan.status === 'COMPLETED' && task.status !== 'COMPLETED') {
+        announceTaskCompleted(task, task.status);
+        setTimeout(() => toast('Task done', `“${task.name}” is marked done.`, 'success'), 50);
       }
     } catch (e) {
       console.error(e);
+      setSlotPickerModal(prev => ({ ...prev, saving: false }));
+      toast('Not saved', 'Check your connection and try again.', 'error');
     }
   };
 
@@ -2003,63 +2020,118 @@ export default function TasksPage() {
         </div>
       )}
 
-      {slotPickerModal.isOpen && slotPickerModal.task && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-          <div className="w-full max-w-md bg-card border border-border rounded-lg p-6 shadow-[var(--shadow-modal)] space-y-5">
-            <div className="flex justify-between items-center border-b border-border pb-3">
-              <h3 className="text-base font-bold text-foreground flex items-center gap-2">
-                <CheckCircle2 className="w-5 h-5 text-success" /> Mark time slots done
-              </h3>
-              <button
-                onClick={() => setSlotPickerModal({ isOpen: false, task: null })}
-                className="p-1 rounded-lg hover:bg-surface-sunken text-muted-foreground" aria-label="Close">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+      {slotPickerModal.isOpen && slotPickerModal.task && (() => {
+        const task = slotPickerModal.task;
+        const slots = events.filter((e: any) => e.taskId === task.id);
+        const { selected, saving } = slotPickerModal;
+        const plan = slotSelectionPlan(slots, selected);
+        const allTicked = plan.done === plan.total;
+        const dayOf = (d: string) => new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', timeZone: userTimezone }).format(new Date(d));
+        const outcome = plan.status === 'COMPLETED' ? 'The task will be marked done.'
+          : plan.status === 'IN_PROGRESS' ? 'The task stays In progress.'
+          : 'The task goes back to To do.';
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+            onKeyDown={(e) => { if (e.key === 'Escape' && !saving) closeSlotPicker(); }}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="slot-picker-title"
+              className="w-full max-w-md bg-card border border-border rounded-lg p-6 shadow-[var(--shadow-modal)] space-y-5"
+            >
+              <div className="flex justify-between items-center border-b border-border pb-3">
+                <h3 id="slot-picker-title" className="text-base font-bold text-foreground flex items-center gap-2">
+                  <CheckCircle2 className="w-5 h-5 text-success" /> Mark time slots done
+                </h3>
+                <button
+                  type="button"
+                  onClick={closeSlotPicker}
+                  disabled={saving}
+                  className="p-1 rounded-lg hover:bg-surface-sunken text-muted-foreground" aria-label="Close">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
 
-            <div>
-              <span className="text-[11.5px] font-mono text-muted-foreground block font-light">Task</span>
-              <p className="text-foreground font-semibold text-sm mt-0.5">{slotPickerModal.task.name}</p>
-            </div>
+              <div>
+                <span className="text-[11.5px] font-mono text-muted-foreground block font-light">Task</span>
+                <p className="text-foreground font-semibold text-sm mt-0.5">{task.name}</p>
+              </div>
 
-            <p className="text-xs text-muted-foreground">
-              This task has several time slots. Check off the ones you completed. The task’s status and actual time are based on your selection.
-            </p>
+              <div className="flex items-baseline justify-between gap-3">
+                <p className="text-xs text-muted-foreground">
+                  Tick the slots you finished. Untick any that didn’t happen.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setSlotPickerModal(prev => ({
+                    ...prev,
+                    selected: Object.fromEntries(slots.map((sl: any) => [sl.id, !allTicked])),
+                  }))}
+                  disabled={saving}
+                  className="shrink-0 text-xs font-semibold text-primary hover:underline underline-offset-2"
+                >
+                  {allTicked ? 'Untick all' : 'Tick all'}
+                </button>
+              </div>
 
-            <div className="space-y-1.5">
-              {events
-                .filter((e: any) => e.taskId === slotPickerModal.task!.id)
-                .map((slot: any) => (
-                  <button
-                    key={slot.id}
-                    type="button"
-                    onClick={() => toggleTaskSlotCompletion(slotPickerModal.task!.id, slot.id, !slot.completed)}
-                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-md border border-border hover:border-border-strong bg-surface-raised/40 hover:bg-surface-sunken transition-colors text-left"
-                  >
-                    {slot.completed ? (
-                      <CheckCircle2 className="w-4.5 h-4.5 shrink-0 text-success" />
-                    ) : (
-                      <Circle className="w-4.5 h-4.5 shrink-0 text-muted-foreground" />
-                    )}
-                    <span className={`text-sm font-medium ${slot.completed ? 'line-through text-muted-foreground' : 'text-foreground'}`}>
-                      {getTimeInTimezone(slot.start, userTimezone)} – {getTimeInTimezone(slot.end, userTimezone)}
-                    </span>
-                  </button>
-                ))}
-            </div>
+              <div className="space-y-1.5" role="group" aria-label="Time slots">
+                {slots.map((slot: any) => {
+                  const ticked = !!selected[slot.id];
+                  const timeSpan = `${getTimeInTimezone(slot.start, userTimezone)} – ${getTimeInTimezone(slot.end, userTimezone)}`;
+                  return (
+                    <button
+                      key={slot.id}
+                      type="button"
+                      role="checkbox"
+                      aria-checked={ticked}
+                      aria-label={`${dayOf(slot.start)}, ${timeSpan}`}
+                      disabled={saving}
+                      onClick={() => setSlotPickerModal(prev => ({ ...prev, selected: { ...prev.selected, [slot.id]: !ticked } }))}
+                      className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-md border text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${
+                        ticked ? 'border-success/40 bg-success/5 hover:bg-success/10' : 'border-border bg-surface-raised/40 hover:border-border-strong hover:bg-surface-sunken'
+                      }`}
+                    >
+                      {ticked ? (
+                        <CheckCircle2 className="w-4.5 h-4.5 shrink-0 text-success" aria-hidden="true" />
+                      ) : (
+                        <Circle className="w-4.5 h-4.5 shrink-0 text-muted-foreground" strokeWidth={1.6} aria-hidden="true" />
+                      )}
+                      <span className="text-[12.5px] text-muted-foreground w-[5.5rem] shrink-0 tabular-nums">{dayOf(slot.start)}</span>
+                      <span className="text-sm font-medium tabular-nums text-foreground">{timeSpan}</span>
+                    </button>
+                  );
+                })}
+              </div>
 
-            <div className="flex justify-end pt-2 border-t border-border">
-              <button
-                type="button"
-                onClick={() => setSlotPickerModal({ isOpen: false, task: null })}
-                className="px-5 py-2.5 bg-primary hover:bg-primary-hover text-primary-foreground text-sm font-bold rounded-full transition-colors cursor-pointer"
-              >
-                Done
-              </button>
+              <p className="text-xs text-muted-foreground tabular-nums" aria-live="polite">
+                {plan.done} of {plan.total} done. {outcome}
+              </p>
+
+              <div className="flex justify-end gap-3 pt-4 border-t border-border">
+                <button
+                  type="button"
+                  onClick={closeSlotPicker}
+                  disabled={saving}
+                  className="px-4 py-2 bg-surface-raised border border-border text-muted-foreground hover:text-foreground text-sm font-semibold rounded-md transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={saveSlotSelection}
+                  disabled={saving}
+                  aria-busy={saving}
+                  className="px-5 py-2.5 bg-primary hover:bg-primary-hover text-primary-foreground text-sm font-bold rounded-md transition-colors cursor-pointer disabled:opacity-70 disabled:cursor-wait"
+                >
+                  {saving ? 'Saving…' : allTicked ? 'Mark done' : 'Save'}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

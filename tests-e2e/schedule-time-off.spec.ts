@@ -40,9 +40,11 @@ test('mark a stretch of leave and a sick day; allowances count down; the Tasks c
   // Start clean: no allowances, no dates, nothing marked in the weeks we use.
   const year = today.slice(0, 4);
   // A Monday-to-Sunday week in this year, at least two weeks out where possible.
+  // The whole stretch (and the sick day after it) must stay in this year: a
+  // week running into January counts its New Year days against next year.
   let monday = addDays(today, 14);
   while (new Date(`${monday}T12:00:00Z`).getUTCDay() !== 1) monday = addDays(monday, 1);
-  if (!monday.startsWith(year)) { monday = `${year}-01-05`; while (new Date(`${monday}T12:00:00Z`).getUTCDay() !== 1) monday = addDays(monday, 1); }
+  if (!addDays(monday, 7).startsWith(year)) { monday = `${year}-01-05`; while (new Date(`${monday}T12:00:00Z`).getUTCDay() !== 1) monday = addDays(monday, 1); }
   const sunday = addDays(monday, 6);
   const sickDay = addDays(monday, 7);
   const cleared = ((original!.workingDays as string) || '').split(',').filter((e) => {
