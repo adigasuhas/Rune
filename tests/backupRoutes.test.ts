@@ -74,6 +74,7 @@ const notifications: any[] = [];
 const teamMemberships: any[] = [];
 const activitySessions: any[] = [];
 const taskReflections: any[] = [];
+const ideas: any[] = [];
 
 const settingModel = makeModel(settings);
 const notebookModel = makeModel(notebooks);
@@ -108,6 +109,7 @@ const db = {
   notification: makeModel(notifications),
   activitySession: makeModel(activitySessions),
   taskReflection: makeModel(taskReflections),
+  idea: makeModel(ideas),
   teamMembership: {
     ...makeModel(teamMemberships),
     findMany: async ({ where }: any = {}) => teamMemberships.filter((m) => matchWhere(m, where)),
@@ -121,7 +123,7 @@ function resetFakeDb() {
   for (const arr of [
     settings, projects, notebooks, notebookPages, notebookAttachments,
     tasks, accomplishmentRecords, calendarEvents, instruments, jobs, notifications, teamMemberships,
-    activitySessions, taskReflections,
+    activitySessions, taskReflections, ideas,
   ]) {
     arr.length = 0;
   }
@@ -232,6 +234,24 @@ describe('POST /api/user/backup (restore)', () => {
     expect(mine.map((s) => s.kind).sort()).toEqual(['BRAIN_DRAIN', 'BREAK']);
     expect(taskReflections.filter((r) => r.userId === 'u1')).toEqual([expect.objectContaining({ taskId: 'task-1', lesson: 'Start earlier' })]);
     expect(activitySessions.find((s) => s.id === 's-other')).toBeTruthy();
+  });
+
+  it('ideas survive an export -> restore round trip, keeping when they were caught', async () => {
+    ideas.push({ id: 'i1', userId: 'u1', title: 'Strain-tuned phonons', description: 'Try 2% biaxial', createdAt: '2026-11-02T08:14:00.000Z' });
+    ideas.push({ id: 'i-other', userId: 'u2', title: 'Not mine', description: '', createdAt: '2026-11-02T08:14:00.000Z' });
+    getSessionUser.mockResolvedValue({ userId: 'u1', name: 'Suhas' });
+    const { GET, POST } = await import('@/app/api/user/backup/route');
+
+    const exported = await (await GET()).json();
+    expect(exported.ideas).toHaveLength(1);
+    // A row without a title is dropped, not restored blank.
+    exported.ideas.push({ title: '  ', description: 'x' });
+
+    expect((await POST(req(exported))).status).toBe(200);
+    const mine = ideas.filter((i) => i.userId === 'u1');
+    expect(mine).toEqual([expect.objectContaining({ title: 'Strain-tuned phonons', description: 'Try 2% biaxial' })]);
+    expect(new Date(mine[0].createdAt).toISOString()).toBe('2026-11-02T08:14:00.000Z');
+    expect(ideas.find((i) => i.id === 'i-other')).toBeTruthy();
   });
 
   it('a run linked to a notebook is restored pointing at the restored page (used to fail every restore)', async () => {

@@ -6,7 +6,7 @@ import { db } from './db';
  * inside an automatic account backup. One definition so the two never drift.
  */
 export async function buildAccountExport(userId: string, username: string | null | undefined) {
-  const [settings, projects, notebooks, tasks, accomplishments, calendarEvents, instruments, jobs, notifications, activitySessions, taskReflections, teamMemberships] = await Promise.all([
+  const [settings, projects, notebooks, tasks, accomplishments, calendarEvents, instruments, jobs, notifications, activitySessions, taskReflections, ideas, teamMemberships] = await Promise.all([
     db.setting.findUnique({ where: { userId } }),
     db.project.findMany({ where: { userId } }),
     db.notebook.findMany({ where: { userId } }),
@@ -18,6 +18,7 @@ export async function buildAccountExport(userId: string, username: string | null
     db.notification.findMany({ where: { userId } }),
     db.activitySession.findMany({ where: { userId } }),
     db.taskReflection.findMany({ where: { userId } }),
+    db.idea.findMany({ where: { userId }, orderBy: { createdAt: 'asc' } }),
     // Reference-only summary of team standing. Team membership, chat
     // history, and notebook comments/revisions belong to the team, not to
     // any one member's account, and are never written back by a restore -
@@ -45,6 +46,7 @@ export async function buildAccountExport(userId: string, username: string | null
     notifications,
     activitySessions, // breaks and brain drain
     taskReflections, // what was written when each task was finished
+    ideas, // the Ideas list, with when each was caught
     // Not restored - see note above.
     teamMembershipsReference: teamMemberships,
   };

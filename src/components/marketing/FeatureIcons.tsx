@@ -117,9 +117,9 @@ export const FEATURE_GROUPS: { id: string; label: string; blurb: string; keys: F
   { id: 'people', label: 'Your people', blurb: 'Only if you want company.', keys: ['teams'] },
 ];
 
-/** The app's navigation icons: the eight feature icons plus three utility ones, same grid and stroke. */
-export type NavIconName = FeatureKey | 'settings' | 'help' | 'lab';
-const EXTRA: Record<'settings' | 'help' | 'lab', React.ReactNode> = {
+/** The app's navigation icons: the eight feature icons plus four more, same grid and stroke. */
+export type NavIconName = FeatureKey | 'settings' | 'help' | 'lab' | 'ideas';
+const EXTRA: Record<'settings' | 'help' | 'lab' | 'ideas', React.ReactNode> = {
   // Two sliders - preferences, not machinery.
   settings: (
     <>
@@ -136,6 +136,14 @@ const EXTRA: Record<'settings' | 'help' | 'lab', React.ReactNode> = {
       <circle cx="12" cy="14.4" r=".5" fill="currentColor" stroke="none" />
     </>
   ),
+  // A card with a spark landing on its corner - a thought caught as it comes.
+  ideas: (
+    <>
+      <path d="M12.5 6.5H5.5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-6" />
+      <path d="M7 13h6M7 16.8h8.5" />
+      <path d="M17.5 2.6c.35 2.3 1.6 3.55 3.9 3.9-2.3.35-3.55 1.6-3.9 3.9-.35-2.3-1.6-3.55-3.9-3.9 2.3-.35 3.55-1.6 3.9-3.9z" fill={ACC} stroke={ACC} strokeWidth="1.2" />
+    </>
+  ),
   // A microscope, for the lab overview.
   lab: (
     <>
@@ -146,7 +154,7 @@ const EXTRA: Record<'settings' | 'help' | 'lab', React.ReactNode> = {
 };
 
 export function NavIcon({ name, size = 18, className = '' }: { name: NavIconName; size?: number; className?: string }) {
-  if (name === 'settings' || name === 'help' || name === 'lab') {
+  if (name === 'settings' || name === 'help' || name === 'lab' || name === 'ideas') {
     return <svg {...base} width={size} height={size} className={className}>{EXTRA[name]}</svg>;
   }
   return <FeatureIcon name={name} size={size} className={className} />;

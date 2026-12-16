@@ -186,6 +186,17 @@ const DOCS_DATA: DocSection[] = [
         ]
       },
       {
+        title: 'Ideas',
+        description: 'Catch a thought before it is a task. Ideas sits under Wall in the sidebar.',
+        details: [
+          'Type the idea in the box at the top and press Enter. Rune records the date and time it was caught.',
+          'Ideas are listed newest first, each with its title and when it was caught.',
+          'Select an idea to open it: rename it, write or change its description, or delete it. Changes save as you type.',
+          'An idea with a description has a filled spark beside it. Use Find an idea to search titles and descriptions.',
+          'From anywhere, press Ctrl+K (⌘K on a Mac) and choose Capture idea.'
+        ]
+      },
+      {
         title: 'Moving a task',
         description: 'Rune never moves a task for you. You pick a new date, and Rune records it.',
         details: [
@@ -217,7 +228,7 @@ const DOCS_DATA: DocSection[] = [
         ]
       }
     ],
-    keywords: ['tasks', 'status', 'postpone', 'move task', 'cancel', 'cancelled', 'reason', 'deep work', 'focus', 'session type', 'to do', 'done', 'blocked']
+    keywords: ['tasks', 'status', 'postpone', 'move task', 'cancel', 'cancelled', 'reason', 'deep work', 'focus', 'session type', 'to do', 'done', 'blocked', 'ideas', 'idea', 'capture']
   },
   {
     id: 'notebooks',

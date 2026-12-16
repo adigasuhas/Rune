@@ -52,7 +52,7 @@ export interface BackupPayload {
   calendarEvents: any[]; instruments: any[]; jobs: any[]; notifications: any[];
   // Absent from backups made before these existed - restored as empty.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  activitySessions?: any[]; taskReflections?: any[];
+  activitySessions?: any[]; taskReflections?: any[]; ideas?: any[];
 }
 
 export function validateBackup(raw: unknown): BackupPayload {
@@ -80,5 +80,10 @@ export function validateBackup(raw: unknown): BackupPayload {
     notifications: arr('notifications'),
     activitySessions: arr('activitySessions'),
     taskReflections: arr('taskReflections'),
+    // createdAt is stripped from every row, but an idea's is the point of it:
+    // it comes through as caughtAt, checked again when restored.
+    ideas: Array.isArray(r.ideas)
+      ? scrub(r.ideas.map((i) => (i && typeof i === 'object' && !Array.isArray(i) ? { ...i, caughtAt: (i as { createdAt?: unknown }).createdAt } : i)))
+      : arr('ideas'),
   };
 }

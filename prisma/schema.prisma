@@ -112,6 +112,7 @@ model User {
   jobs                        Job[]
   notifications               Notification[]
   wallNotes                   WallNote[]
+  ideas                       Idea[]
   backups                     Backup[]
   projectCollaborations       ProjectCollaborator[]
   ownedTeams                  Team[]                 @relation("TeamOwner")
@@ -329,6 +330,20 @@ model WallNote {
   updatedAt DateTime     @updatedAt
 
   @@index([projectId])
+}
+
+// Ideas: quick notes caught as they come, before they're tasks. Private to
+// their owner; createdAt is when the idea was caught and is never edited.
+model Idea {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String
+  description String   @default("")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId, createdAt])
 }
 
 model Task {

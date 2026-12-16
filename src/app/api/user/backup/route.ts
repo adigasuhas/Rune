@@ -4,6 +4,7 @@ import { db } from '@/lib/db';
 import { validateBackup, BackupError, type BackupPayload } from '@/lib/backup';
 import { sanitizeBackupLinks } from '@/lib/backupLinks';
 import { buildAccountExport } from '@/lib/accountExport';
+import { IDEA_DESCRIPTION_MAX, IDEA_TITLE_MAX } from '@/lib/ideas';
 
 
 export async function GET() {
@@ -52,6 +53,7 @@ export async function POST(req: Request) {
       await tx.notification.deleteMany({ where: { userId } });
       await tx.activitySession.deleteMany({ where: { userId } });
       await tx.taskReflection.deleteMany({ where: { userId } });
+      await tx.idea.deleteMany({ where: { userId } });
 
       // 2. Re-create settings
       if (data.settings) {
@@ -120,6 +122,21 @@ export async function POST(req: Request) {
         }));
       if (reflectionRows.length) {
         await tx.taskReflection.createMany({ data: reflectionRows, skipDuplicates: true });
+      }
+      // Ideas keep the time they were caught; only the known fields come back.
+      const ideaRows = (data.ideas || [])
+        .filter((i) => typeof i.title === 'string' && i.title.trim())
+        .map((i) => {
+          const at = when(i.caughtAt);
+          return {
+            userId,
+            title: (i.title as string).trim().slice(0, IDEA_TITLE_MAX),
+            description: typeof i.description === 'string' ? i.description.slice(0, IDEA_DESCRIPTION_MAX) : '',
+            ...(valid(at) && at!.getTime() <= Date.now() + 60_000 ? { createdAt: at! } : {}),
+          };
+        });
+      if (ideaRows.length) {
+        await tx.idea.createMany({ data: ideaRows });
       }
       if (Array.isArray(data.instruments) && data.instruments.length) {
         await tx.instrument.createMany({ data: data.instruments.map(stripCommon) });

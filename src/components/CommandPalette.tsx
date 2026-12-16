@@ -5,7 +5,7 @@ import { useRouter, usePathname } from 'next/navigation';
 import { useSession } from '@/context/SessionContext';
 import {
   Search, LayoutDashboard, CheckSquare, FolderGit2, BookOpen, Cpu, StickyNote,
-  FlaskConical, BarChart3, Building2, Settings, HelpCircle, CornerDownLeft, Plus
+  FlaskConical, BarChart3, Building2, Settings, HelpCircle, CornerDownLeft, Plus, Lightbulb
 } from 'lucide-react';
 
 interface SearchResults {
@@ -43,6 +43,7 @@ export function CommandPalette() {
     { label: 'Go to Notebook', href: '/notebook', icon: BookOpen },
     { label: 'Go to Runs', href: '/jobs', icon: Cpu },
     { label: 'Go to Wall', href: '/wall', icon: StickyNote },
+    { label: 'Go to Ideas', href: '/ideas', icon: Lightbulb },
     ...(user?.hasTeam ? [{ label: 'Go to Lab', href: '/lab', icon: FlaskConical }] : []),
     { label: 'Go to Analytics', href: '/analytics', icon: BarChart3 },
     ...(user?.hasTeam ? [{ label: 'Go to Team', href: '/teams', icon: Building2 }] : []),
@@ -65,6 +66,14 @@ export function CommandPalette() {
           try { sessionStorage.setItem('rune-deep-link-open-new-task', 'true'); } catch { /* private mode */ }
           router.push('/tasks');
         }
+      }
+    },
+    {
+      label: 'Capture idea',
+      icon: Lightbulb,
+      go: () => {
+        if (pathname === '/ideas') window.dispatchEvent(new Event('rune-capture-idea'));
+        else router.push('/ideas?capture=1');
       }
     }
   ];

@@ -809,3 +809,21 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .outline-target { animation: none; background-color: color-mix(in oklab, var(--primary) 16%, transparent); }
 }
+
+/* Ideas: a just-caught idea lands with a soft pine wash that fades, and its
+   spark settles in; an expanding idea opens by height (grid 0fr -> 1fr). */
+.idea-new { animation: idea-new 1.6s var(--ease-out); }
+.idea-new .idea-spark { animation: idea-spark .5s var(--ease-spring); }
+@keyframes idea-new {
+  0%, 30% { background-color: color-mix(in oklab, var(--primary) 12%, transparent); }
+  100% { background-color: transparent; }
+}
+@keyframes idea-spark { 0% { transform: scale(.4) rotate(-45deg); opacity: 0; } 100% { transform: none; opacity: 1; } }
+.idea-drawer { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 220ms var(--ease-out); }
+.idea-drawer[data-open] { grid-template-rows: 1fr; }
+.idea-drawer > * { min-height: 0; overflow: hidden; visibility: hidden; transition: visibility 0s 220ms; }
+.idea-drawer[data-open] > * { visibility: visible; transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .idea-new, .idea-new .idea-spark { animation: none; }
+  .idea-drawer, .idea-drawer > * { transition: none; }
+}

@@ -19,7 +19,7 @@ function navIcon(name: NavIconName) {
   return Icon;
 }
 const NAV_ICONS = Object.fromEntries(
-  (['today', 'tasks', 'projects', 'notebook', 'runs', 'wall', 'analytics', 'teams', 'settings', 'help', 'lab'] as NavIconName[]).map((n) => [n, navIcon(n)]),
+  (['today', 'tasks', 'projects', 'notebook', 'runs', 'wall', 'ideas', 'analytics', 'teams', 'settings', 'help', 'lab'] as NavIconName[]).map((n) => [n, navIcon(n)]),
 ) as Record<NavIconName, ReturnType<typeof navIcon>>;
 import {
   LogOut,
@@ -428,6 +428,7 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
         { name: 'Notebook', href: '/notebook', icon: NAV_ICONS.notebook },
         { name: 'Runs', href: '/jobs', icon: NAV_ICONS.runs },
         { name: 'Wall', href: '/wall', icon: NAV_ICONS.wall },
+        { name: 'Ideas', href: '/ideas', icon: NAV_ICONS.ideas },
       ],
     },
     {

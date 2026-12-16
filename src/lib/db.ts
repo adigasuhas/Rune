@@ -186,6 +186,7 @@ export const db = {
   notebookRevision: passthrough(() => prisma.notebookRevision),
   activitySession: passthrough(() => prisma.activitySession),
   taskReflection: passthrough(() => prisma.taskReflection),
+  idea: passthrough(() => prisma.idea),
 
   // Notebooks always come with their pages + sub-notebooks embedded (the UI
   // and the backup export both expect that shape). `page` (singular - one
