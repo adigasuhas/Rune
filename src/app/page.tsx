@@ -596,7 +596,8 @@ function DashboardPage() {
       const parts = formatter.formatToParts(d);
       const hour = Number(parts.find(p => p.type === 'hour')?.value);
       const minute = Number(parts.find(p => p.type === 'minute')?.value);
-      return hour * 60 + minute;
+      // en-US with hour12:false can write midnight as hour 24.
+      return (hour % 24) * 60 + minute;
     } catch (err) {
       try {
         const d = new Date(dateIsoStr);
@@ -894,9 +895,13 @@ function DashboardPage() {
           endMins = getMinutesFromStartOfDay(times.end);
         }
       } else {
+        // Both ends are read as the minute shown on the clock. (The end used
+        // to be start + the rounded duration, so an event saved ending at
+        // 10:50:40 counted as ending 10:51, clashed with one starting 10:50
+        // and pushed the two side by side.)
         startMins = getMinutesFromStartOfDay(times.start);
-        const diffMins = Math.round((new Date(times.end).getTime() - new Date(times.start).getTime()) / (1000 * 60));
-        endMins = startMins + (diffMins > 0 ? diffMins : 15);
+        endMins = endDayStr > selectedDate ? 24 * 60 : getMinutesFromStartOfDay(times.end);
+        if (endMins <= startMins) endMins = startMins + 15;
       }
       
       return {

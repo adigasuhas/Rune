@@ -77,3 +77,31 @@ test('back-to-back events are separated and line up', async ({ page }) => {
   expect(intersect(b.tiny, b.after)).toBe(false);
   expect(b.tiny.width).toBeLessThan(b.first.width * 0.6);
 });
+
+test('an event ending a few seconds past the minute still sits in line with the next one', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const day = await today(page);
+  // 04:30–04:50 and 04:50–05:10, the first one's end saved at 04:50:40 (as
+  // finishing a task early does). Shown as 04:50 either way, so the two only
+  // meet and must be drawn full width, one under the other.
+  const names = { a: uniqueName('E2E seconds a'), b: uniqueName('E2E seconds b') };
+  for (const [name, startTime, endTime] of [[names.a, '04:30', '04:50'], [names.b, '04:50', '05:10']]) {
+    const res = await page.request.post('/api/tasks', { data: { name, date: day, estimatedTime: 0.5, slots: [{ startTime, endTime }] } });
+    expect(res.ok()).toBeTruthy();
+    created.push((await res.json()).id);
+  }
+  const events = (await (await page.request.get('/api/calendar')).json()) as Array<{ id: string; title: string; end: string }>;
+  const first = events.find((e) => e.title === names.a)!;
+  const put = await page.request.put('/api/calendar', { data: { id: first.id, end: new Date(new Date(first.end).getTime() + 40_000).toISOString() } });
+  expect(put.ok()).toBeTruthy();
+
+  await page.goto('/');
+  const block = (name: string) => page.locator('[data-event-block]', { has: page.getByRole('heading', { name, exact: true }) });
+  await expect(block(names.a)).toBeVisible({ timeout: 15_000 });
+  await block(names.a).scrollIntoViewIfNeeded();
+  const a = (await block(names.a).boundingBox())!;
+  const b = (await block(names.b).boundingBox())!;
+  expect(Math.abs(a.x - b.x)).toBeLessThan(1);
+  expect(Math.abs(a.width - b.width)).toBeLessThan(1);
+  expect(b.y).toBeGreaterThan(a.y + a.height);
+});
