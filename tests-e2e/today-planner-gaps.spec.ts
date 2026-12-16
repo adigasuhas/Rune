@@ -5,7 +5,7 @@ import { uniqueName } from './helpers';
  * Today's planner: an event ending at 7:00 and one starting at 7:00 are
  * drawn with a clear gap between them, every block lines up (same left edge,
  * width and text indent, top on its start-time line), and an event too short
- * to hold a line of text is never hidden under the one that follows it.
+ * to hold a line of text stays full width, the next one starting just under it.
  */
 
 const created: string[] = [];
@@ -71,11 +71,15 @@ test('back-to-back events are separated and line up', async ({ page }) => {
   expect(Math.abs(b.quarter.y - b.second.y - hour / 2)).toBeLessThan(1);
   expect(Math.abs(b.next.y - b.quarter.y - hour / 4)).toBeLessThan(1);
 
-  // The 10-minute block can't fit a line above the next one, so they share the row.
-  const intersect = (p: typeof b.tiny, q: typeof b.tiny) =>
-    p.x < q.x + q.width && q.x < p.x + p.width && p.y < q.y + q.height && q.y < p.y + p.height;
-  expect(intersect(b.tiny, b.after)).toBe(false);
-  expect(b.tiny.width).toBeLessThan(b.first.width * 0.6);
+  // The 10-minute block is drawn a line tall and stays full width; the next
+  // one starts just under it and still ends on its line.
+  for (const k of ['tiny', 'after'] as const) {
+    expect(Math.abs(b[k].x - b.first.x)).toBeLessThan(1);
+    expect(Math.abs(b[k].width - b.first.width)).toBeLessThan(1);
+  }
+  expect(b.after.y - (b.tiny.y + b.tiny.height)).toBeGreaterThanOrEqual(3);
+  const afterEnd = b.first.y + hour * 3 - 4; // 09:00, less the gap
+  expect(Math.abs(b.after.y + b.after.height - afterEnd)).toBeLessThan(1.5);
 });
 
 test('an event ending a few seconds past the minute still sits in line with the next one', async ({ page }) => {
@@ -104,4 +108,24 @@ test('an event ending a few seconds past the minute still sits in line with the 
   expect(Math.abs(a.x - b.x)).toBeLessThan(1);
   expect(Math.abs(a.width - b.width)).toBeLessThan(1);
   expect(b.y).toBeGreaterThan(a.y + a.height);
+});
+
+test('a 10-minute event and the 20 minutes after it sit full width, one under the other', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const day = await today(page);
+  const names = { a: uniqueName('E2E ten'), b: uniqueName('E2E twenty') };
+  for (const [name, startTime, endTime] of [[names.a, '03:20', '03:30'], [names.b, '03:30', '03:50']]) {
+    const res = await page.request.post('/api/tasks', { data: { name, date: day, estimatedTime: 0.5, slots: [{ startTime, endTime }] } });
+    expect(res.ok()).toBeTruthy();
+    created.push((await res.json()).id);
+  }
+  await page.goto('/');
+  const block = (name: string) => page.locator('[data-event-block]', { has: page.getByRole('heading', { name, exact: true }) });
+  await expect(block(names.a)).toBeVisible({ timeout: 15_000 });
+  await block(names.a).scrollIntoViewIfNeeded();
+  const a = (await block(names.a).boundingBox())!;
+  const b = (await block(names.b).boundingBox())!;
+  expect(Math.abs(a.x - b.x)).toBeLessThan(1);
+  expect(Math.abs(a.width - b.width)).toBeLessThan(1);
+  expect(b.y - (a.y + a.height)).toBeGreaterThanOrEqual(3);
 });

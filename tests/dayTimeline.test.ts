@@ -47,10 +47,34 @@ describe('Today planner layout', () => {
     expect(c.top - bottom(b)).toBe(EVENT_GAP_PX);
   });
 
-  it('puts an event shorter than 15 minutes beside the next one instead of under it', () => {
+  it('keeps an event shorter than 15 minutes full width, nudging the next one down', () => {
+    // 10:20–10:30 then 10:30–10:50, as on a real planner.
     const [a, b] = layoutDayEvents([
+      { id: 'a', startMins: at(10, 20), endMins: at(10, 30) },
+      { id: 'b', startMins: at(10, 30), endMins: at(10, 50) },
+    ], H);
+    expect(a).toMatchObject({ column: 0, columns: 1, height: MIN_EVENT_PX, overlaps: false });
+    expect(b).toMatchObject({ column: 0, columns: 1, overlaps: false });
+    // A clear gap under the short one, and the next one still ends on its line.
+    expect(b.top - bottom(a)).toBeCloseTo(EVENT_GAP_PX);
+    expect(bottom(b)).toBeCloseTo((at(10, 50) / 60) * H + TOP_INSET_PX - EVENT_GAP_PX);
+    expect(b.height).toBeGreaterThanOrEqual(MIN_EVENT_PX - 1e-6);
+  });
+
+  it('moves only the next block, never the ones after it', () => {
+    const [, b, c] = layoutDayEvents([
       { id: 'a', startMins: at(13), endMins: at(13, 10) },
       { id: 'b', startMins: at(13, 10), endMins: at(13, 45) },
+      { id: 'c', startMins: at(13, 45), endMins: at(14, 30) },
+    ], H);
+    expect(c.top).toBeCloseTo((at(13, 45) / 60) * H + TOP_INSET_PX);
+    expect(c.top - bottom(b)).toBeCloseTo(EVENT_GAP_PX);
+  });
+
+  it('puts a short event beside the next one when that one is too short to give up room', () => {
+    const [a, b] = layoutDayEvents([
+      { id: 'a', startMins: at(13), endMins: at(13, 10) },
+      { id: 'b', startMins: at(13, 10), endMins: at(13, 25) },
     ], H);
     expect(a.height).toBe(MIN_EVENT_PX);
     expect([a.column, b.column].sort()).toEqual([0, 1]);
