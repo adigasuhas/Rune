@@ -16,6 +16,7 @@ import { dayKind, nextWorkingDay, parseDayEntries, workdayHours, formatHours } f
 import { generateTaskPdfReport } from '@/lib/taskReport';
 import { parsePostponeHistory, formatPostponeDay, tasksPostponedFrom } from '@/lib/postpone';
 import { sortByManualOrder, planReorder } from '@/lib/taskOrder';
+import { dateQueryLabel, fullDayLabel, matchesDateQuery, parseDateQuery } from '@/lib/taskSearch';
 import { ReorderableTaskList } from '@/components/tasks/ReorderableTaskList';
 import { InProgressLabel, InProgressStrip } from '@/components/tasks/InProgressIndicator';
 import { ElapsedHoursBadge, PlannedHoursBadge, WorkedHoursBadge } from '@/components/tasks/SectionHours';
@@ -334,9 +335,16 @@ export default function TasksPage() {
       if (res.ok) {
         setIsMoveModalOpen(false);
         setRefreshTrigger(prev => prev + 1);
+        // A search by date no longer lists it, so say where it went.
+        if (moveDate !== getLocalDateString(movingTask.date, userTimezone)) {
+          toast('Date changed', `“${movingTask.name}” is now on ${fullDayLabel(moveDate)}.`, 'success');
+        }
+      } else {
+        toast('Date not changed', 'Try again.', 'error');
       }
     } catch (err) {
       console.error('Failed to move task:', err);
+      toast('Date not changed', 'Check your connection and try again.', 'error');
     }
   };
 
@@ -853,15 +861,35 @@ export default function TasksPage() {
     });
   };
 
+  // Show one day: bring it into the strip and leave any search.
+  const goToDay = (key: string) => {
+    setSelectedDate(key);
+    setCalendarCenter(new Date(`${key}T12:00:00Z`));
+    setSearchQuery('');
+  };
+  const dayPickerRef = useRef<HTMLInputElement>(null);
+
   // Filter tasks based on selected filters and mini calendar selection
   // Tasks on the selected day only (by scheduled date). Everything date-scoped
   // on this page - the list, the tab counts, the header summary - starts here.
   const dayTasks = React.useMemo(() => tasksOnDate(tasks, selectedDate, userTimezone), [tasks, selectedDate, userTimezone]);
 
+  // Searching looks through every date, not just the selected day: you search
+  // for a task because you don't know where it is. The query can be a name or
+  // a date (lib/taskSearch).
+  const searchText = searchQuery.trim().toLowerCase();
+  const searching = searchText !== '';
+  const searchDate = React.useMemo(() => parseDateQuery(searchText, getCurrentDateInTimezone(userTimezone)), [searchText, userTimezone]);
+  const scopeDate = searching ? null : selectedDate;
+  const scopeTasks = searching ? tasks : dayTasks;
+
   const matchesFilters = React.useCallback((t: Task) => {
     {
       // Search filter
-      if (searchQuery && !t.name.toLowerCase().includes(searchQuery.toLowerCase()) && !(t.detail && t.detail.toLowerCase().includes(searchQuery.toLowerCase()))) {
+      if (searchText
+        && !t.name.toLowerCase().includes(searchText)
+        && !t.detail?.toLowerCase().includes(searchText)
+        && !(searchDate && matchesDateQuery(getLocalDateString(t.date, userTimezone), searchDate))) {
         return false;
       }
       // Status is applied at the grouping stage (the segmented bar), not here,
@@ -875,8 +903,8 @@ export default function TasksPage() {
 
       return true;
     }
-  }, [searchQuery, priorityFilter, contextFilter, projectFilter]);
-  const filteredTasks = React.useMemo(() => dayTasks.filter(matchesFilters), [dayTasks, matchesFilters]);
+  }, [searchText, searchDate, userTimezone, priorityFilter, contextFilter, projectFilter]);
+  const filteredTasks = React.useMemo(() => scopeTasks.filter(matchesFilters), [scopeTasks, matchesFilters]);
 
   // Postponed is about where a task was moved FROM, not where it is now: the
   // selected day's Postponed tab lists the tasks postponed off that day,
@@ -884,23 +912,25 @@ export default function TasksPage() {
   // shows here under today, and in tomorrow's ordinary list - not tomorrow's
   // Postponed).
   const postponedTasks = React.useMemo(
-    () => tasksPostponedFrom(tasks, selectedDate, userTimezone).filter(matchesFilters),
-    [tasks, selectedDate, userTimezone, matchesFilters]
+    () => tasksPostponedFrom(tasks, scopeDate, userTimezone).filter(matchesFilters),
+    [tasks, scopeDate, userTimezone, matchesFilters]
   );
   const postponedDayTasks = React.useMemo(() => tasksPostponedFrom(tasks, selectedDate, userTimezone), [tasks, selectedDate, userTimezone]);
   // Cancelled tasks planned for the selected day (all of them with no day
   // picked), newest cancellation first.
   const cancelledDayTasks = React.useMemo(() => tasksOnDate(cancelledAll, selectedDate, userTimezone), [cancelledAll, selectedDate, userTimezone]);
   const cancelledTasks = React.useMemo(
-    () => cancelledDayTasks.filter(matchesFilters).sort((a, b) => String(b.cancelledAt || '').localeCompare(String(a.cancelledAt || ''))),
-    [cancelledDayTasks, matchesFilters]
+    () => (searching ? cancelledAll : cancelledDayTasks).filter(matchesFilters).sort((a, b) => String(b.cancelledAt || '').localeCompare(String(a.cancelledAt || ''))),
+    [searching, cancelledAll, cancelledDayTasks, matchesFilters]
   );
 
   // Sort tasks
   const sortTasks = React.useCallback((list: Task[]) => {
     return [...list].sort((a, b) => {
       if (sortBy === 'date') {
-        return new Date(a.date).getTime() - new Date(b.date).getTime();
+        // Search results run newest first; a day's list, earliest first.
+        const byDate = new Date(a.date).getTime() - new Date(b.date).getTime();
+        return searching ? -byDate : byDate;
       }
       if (sortBy === 'priority') {
         const weight = { CRITICAL: 4, HIGH: 3, MEDIUM: 2, LOW: 1 };
@@ -917,7 +947,7 @@ export default function TasksPage() {
       }
       return 0;
     });
-  }, [sortBy]);
+  }, [sortBy, searching]);
 
   // Group by Date key (YYYY-MM-DD)
   const formatTasks = React.useCallback((list: Task[]) => {
@@ -964,12 +994,12 @@ export default function TasksPage() {
     return STATE_GROUPS
       // To do is in the user's own order (drag to arrange); the other
       // sections keep their existing order.
-      .map(g => ({ ...g, tasks: g.key === 'PENDING' ? sortByManualOrder(base.filter(t => t.status === g.key)) : base.filter(t => t.status === g.key) }))
+      .map(g => ({ ...g, tasks: g.key === 'PENDING' && !searching ? sortByManualOrder(base.filter(t => t.status === g.key)) : base.filter(t => t.status === g.key) }))
       .filter(g => {
         if (statusFilter === 'ALL' || statusFilter === 'POSTPONED') return g.tasks.length > 0;
         return g.key === statusFilter;
       });
-  }, [formattedTasksList, formattedPostponedList, formattedCancelledList, statusFilter]);
+  }, [formattedTasksList, formattedPostponedList, formattedCancelledList, statusFilter, searching]);
 
   // One task row, shared by every section. `dragHandle` is only passed in
   // the To do section (ReorderableTaskList); it sits in the left gutter so
@@ -985,6 +1015,8 @@ export default function TasksPage() {
                   const linkedProject = projects.find(p => p.id === task.projectId);
                   const postponeCount = getPostponeCount(task);
                   const expanded = !!expandedPostponeTaskIds[task.id];
+                  // Rows from more than one day say which day each is on.
+                  const dayKey = view === 'list' && !scopeDate ? getLocalDateString(task.date, userTimezone) : '';
                   // A finished task shows the time it actually took (a 3h
                   // task done in 2.5h reads 2h30m); the rest show the estimate.
                   const mins = Math.round(taskPlanHours(task) * 60);
@@ -996,7 +1028,7 @@ export default function TasksPage() {
                   return (
                     <div key={task.id} id={`task-row-${task.id}`}>
                       <div
-                        className="group relative flex items-center gap-3 rounded-[8px] px-2 py-3 -mx-2 transition-colors hover:bg-surface"
+                        className={`group relative flex items-center gap-x-3 gap-y-1 rounded-[8px] px-2 py-3 -mx-2 transition-colors hover:bg-surface ${dayKey ? 'flex-wrap sm:flex-nowrap' : ''}`}
                       >
                         {dragHandle}
                         <button
@@ -1039,7 +1071,7 @@ export default function TasksPage() {
                               declined
                             </span>
                           )}
-                          {statusFilter === 'POSTPONED' && selectedDate && getLocalDateString(task.date, userTimezone) !== selectedDate && (
+                          {statusFilter === 'POSTPONED' && scopeDate && getLocalDateString(task.date, userTimezone) !== scopeDate && (
                             <span className="shrink-0 text-[12px] text-ink-secondary" title="Postponed off this day; scheduled on its new date">
                               moved to {task.formattedPlannedDate}
                             </span>
@@ -1053,6 +1085,31 @@ export default function TasksPage() {
                           )}
                           {isInProgress && <InProgressLabel task={task} events={events} timezone={userTimezone} showSlot />}
                         </button>
+
+                        {/* The task's day, and the way to change it. Under the
+                            name on a phone, in the row from sm up. */}
+                        {dayKey && (
+                          <div className="order-last flex basis-full items-center gap-1 pl-[24px] sm:order-none sm:basis-auto sm:pl-0">
+                            {isCancelledRow ? (
+                              <span className="px-1.5 text-[12.5px] tabular-nums text-ink-faint">{fullDayLabel(dayKey)}</span>
+                            ) : (
+                              <>
+                                <button
+                                  onClick={() => openMoveModal(task)}
+                                  className="inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-[7px] px-1.5 text-[12.5px] tabular-nums text-ink-secondary transition-colors hover:bg-surface-sunken hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                                  title="Change the date"
+                                  aria-label={`Move task, now on ${fullDayLabel(dayKey)}`}
+                                >
+                                  <CalendarIcon className="h-3.5 w-3.5 text-ink-faint" aria-hidden="true" />
+                                  {fullDayLabel(dayKey)}
+                                </button>
+                                <button onClick={() => openEditModal(task)} className="grid h-7 w-7 place-items-center rounded-[7px] text-ink-faint transition-colors hover:bg-surface-sunken hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40" title="Edit" aria-label="Edit task">
+                                  <Edit3 className="h-3.5 w-3.5" />
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        )}
 
                         <div className="flex items-center gap-2.5 shrink-0">
                           {pendingAcceptance && (
@@ -1103,7 +1160,8 @@ export default function TasksPage() {
                                 <Ban className="w-3.5 h-3.5" />
                               </button>
                             )}
-                            {!isCancelledRow && (
+                            {/* Already beside the date when the row shows one. */}
+                            {!isCancelledRow && !dayKey && (
                               <>
                                 <button onClick={() => openEditModal(task)} className="p-1 text-ink-faint hover:text-foreground rounded-[3px] hover:bg-surface-sunken transition-colors" title="Edit" aria-label="Edit task">
                                   <Edit3 className="w-3.5 h-3.5" />
@@ -1349,7 +1407,7 @@ export default function TasksPage() {
       <PageHeader
         className=""
         title="Tasks"
-        subtitle={`${dayCounts.ALL - dayCounts.COMPLETED} open · ${dayCounts.IN_PROGRESS} in progress${dayCounts.BLOCKED > 0 ? ` · ${dayCounts.BLOCKED} blocked` : ''}${selectedDate ? (selectedDate === todayStr ? ' today' : ` on ${new Date(`${selectedDate}T12:00:00Z`).toLocaleDateString([], { day: 'numeric', month: 'short', timeZone: 'UTC' })}`) : ''}`}
+        subtitle={`${dayCounts.ALL - dayCounts.COMPLETED} open · ${dayCounts.IN_PROGRESS} in progress${dayCounts.BLOCKED > 0 ? ` · ${dayCounts.BLOCKED} blocked` : ''}${selectedDate ? (selectedDate === todayStr ? ' today' : ` on ${fullDayLabel(selectedDate)}`) : ''}`}
         actions={
           <>
             <Button variant="ghost" onClick={handleOpenExportModal}><Download className="w-4 h-4 text-ink-faint" /> Export</Button>
@@ -1378,18 +1436,18 @@ export default function TasksPage() {
           ))}
         </div>
         {view === 'list' && (
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
           <button
             onClick={() => shiftCalendar(-7)}
-            className="grid h-8 w-8 place-items-center text-ink-faint hover:text-foreground hover:bg-surface-sunken rounded-[8px] transition-colors"
+            className="grid h-8 w-7 sm:w-8 place-items-center text-ink-faint hover:text-foreground hover:bg-surface-sunken rounded-[8px] transition-colors"
             title="Previous week" aria-label="Previous week"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
-          <div className="flex gap-1">
+          <div className="flex gap-0.5 sm:gap-1">
             {daysOfWeekList.map((d, index) => {
               const formatted = getLocalDateString(d, userTimezone);
-              const isSel = selectedDate === formatted;
+              const isSel = scopeDate === formatted;
               const isTod = isToday(formatted);
               const dayTasks = tasksByDateMap[formatted] || [];
               const hasOpen = dayTasks.some(t => t.status !== 'COMPLETED');
@@ -1398,11 +1456,11 @@ export default function TasksPage() {
               return (
                 <button
                   key={index}
-                  onClick={() => setSelectedDate(isSel ? null : formatted)}
+                  onClick={() => { setSelectedDate(isSel ? null : formatted); setSearchQuery(''); }}
                   title={longDate}
                   aria-label={`${longDate}${planned > 0 ? `, ${formatHours(planned)} planned` : ''}`}
                   aria-pressed={isSel}
-                  className={`flex flex-col items-center justify-center w-11 h-[60px] rounded-[10px] transition-colors relative ${
+                  className={`flex flex-col items-center justify-center w-9 sm:w-11 h-[60px] rounded-[10px] transition-colors relative ${
                     isSel
                       ? 'bg-foreground text-background'
                       : isTod
@@ -1433,12 +1491,33 @@ export default function TasksPage() {
           </div>
           <button
             onClick={() => shiftCalendar(7)}
-            className="grid h-8 w-8 place-items-center text-ink-faint hover:text-foreground hover:bg-surface-sunken rounded-[8px] transition-colors"
+            className="grid h-8 w-7 sm:w-8 place-items-center text-ink-faint hover:text-foreground hover:bg-surface-sunken rounded-[8px] transition-colors"
             title="Next week" aria-label="Next week"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
-          {selectedDate ? (
+          {/* Any date, however far off: the button opens the browser's own
+              date picker, anchored to the input beneath it. */}
+          <div className="relative h-8 w-8">
+            <input
+              ref={dayPickerRef}
+              type="date"
+              tabIndex={-1}
+              aria-hidden="true"
+              data-testid="go-to-date"
+              value={scopeDate ?? ''}
+              onChange={(e) => { if (e.target.value >= '1900') goToDay(e.target.value); }}
+              className="pointer-events-none absolute inset-0 h-8 w-8 opacity-0"
+            />
+            <button
+              onClick={() => { try { dayPickerRef.current?.showPicker(); } catch { dayPickerRef.current?.focus(); } }}
+              className="absolute inset-0 grid place-items-center text-ink-faint hover:text-foreground hover:bg-surface-sunken rounded-[8px] transition-colors"
+              title="Go to a date" aria-label="Go to a date"
+            >
+              <CalendarIcon className="w-4 h-4" />
+            </button>
+          </div>
+          {scopeDate ? (
             <button
               onClick={() => { setSelectedDate(null); setCalendarCenter(anchorForToday(userTimezone)); }}
               className="ml-1 text-[13px] text-ink-secondary hover:text-foreground transition-colors"
@@ -1447,7 +1526,7 @@ export default function TasksPage() {
             </button>
           ) : (
             <button
-              onClick={() => { setSelectedDate(getCurrentDateInTimezone(userTimezone)); setCalendarCenter(anchorForToday(userTimezone)); }}
+              onClick={() => goToDay(getCurrentDateInTimezone(userTimezone))}
               className="ml-1 text-[13px] text-ink-secondary hover:text-foreground transition-colors"
             >
               Today
@@ -1463,7 +1542,7 @@ export default function TasksPage() {
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-faint" aria-hidden="true" />
               <input
                 type="text"
-                placeholder="Find a task…"
+                placeholder="Find by name or date…"
                 aria-label="Find a task"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -1564,7 +1643,7 @@ export default function TasksPage() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-faint" />
           <input
             type="text"
-            placeholder="Find a task…"
+            placeholder="Find by name or date…"
             aria-label="Find a task"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -1572,6 +1651,11 @@ export default function TasksPage() {
           />
         </div>
       </div>
+
+      {/* What the search covered, and how a typed date was read. */}
+      <p role="status" className={searching && totalShown > 0 ? '!mt-4 text-[13px] text-ink-secondary tabular-nums' : 'sr-only'}>
+        {searching && `${totalShown} ${totalShown === 1 ? 'task' : 'tasks'} ${searchDate ? `for ${dateQueryLabel(searchDate)}` : 'across all dates'}. Select a date to change it.`}
+      </p>
 
       {/* Task list — grouped by state (In progress / To do / Done) */}
       {totalShown === 0 ? (
@@ -1581,15 +1665,15 @@ export default function TasksPage() {
           return loadFailed ? null : statusFilter === 'CANCELLED' ? (
             <EmptyState
               spot="search"
-              title={selectedDate ? 'Nothing cancelled on this day' : 'Nothing cancelled'}
+              title={searching ? 'No cancelled task matches' : scopeDate ? 'Nothing cancelled on this day' : 'Nothing cancelled'}
               message="Tasks you cancel land here with the reason you gave, so you can see what was dropped and why. Restore one to put it back in To do."
             />
           ) : (
             filtersActive && hasAnyTasks ? (
               <EmptyState
                 spot="search"
-                title="Nothing matches these filters"
-                message="Try a different day, project or status, or clear them all."
+                title={searching ? (searchDate ? `Nothing on ${dateQueryLabel(searchDate)}` : `No task matches “${searchQuery.trim()}”`) : 'Nothing matches these filters'}
+                message={searching ? 'Try part of the name, or a full date like 16 Dec 2026. The project, priority and status filters still apply.' : 'Try a different day, project or status, or clear them all.'}
                 action={<Button variant="ghost" onClick={() => { setSearchQuery(''); setStatusFilter('ALL'); setPriorityFilter('ALL'); setProjectFilter('ALL'); setSelectedDate(null); }}>Clear filters</Button>}
               />
             ) : (
@@ -1621,7 +1705,7 @@ export default function TasksPage() {
                   )
                   : group.tasks.length}
               />
-              {group.key === 'PENDING' && statusFilter !== 'POSTPONED' ? (
+              {group.key === 'PENDING' && statusFilter !== 'POSTPONED' && !searching ? (
                 <ReorderableTaskList tasks={group.tasks} renderRow={renderTaskRow} onCommit={commitTodoOrder} />
               ) : (
                 <div className="divide-y divide-border">

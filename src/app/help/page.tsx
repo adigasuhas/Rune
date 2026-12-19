@@ -201,6 +201,8 @@ const DOCS_DATA: DocSection[] = [
         description: 'Rune never moves a task for you. You pick a new date, and Rune records it.',
         details: [
           'Select Move on a task and choose a new date. You can add a reason.',
+          'Can’t remember which day a task is on? Type its name or a date, like 16 Dec 2026, in the search box on Tasks. It looks through every date, and you can select the date beside a result to change it.',
+          'To open any day, use the calendar button beside the week on Tasks.',
           'A moved task shows how many times it has been postponed, and its history is available.',
           'This keeps tasks that repeatedly slip visible. It doesn’t lower your score.',
           'The postponement rate in Analytics is based on these moves.'
