@@ -22,6 +22,8 @@ test('capture an idea, open it to write a description, rename, find and delete i
 
   // In the sidebar, directly below Wall.
   const nav = page.getByRole('navigation').filter({ has: page.getByRole('link', { name: 'Wall', exact: true }) }).first();
+  // Read the links only once the sidebar has rendered them.
+  await expect(nav.getByRole('link', { name: 'Ideas', exact: true })).toBeVisible();
   const labels = (await nav.getByRole('link').allInnerTexts()).map((t) => t.trim()).filter(Boolean);
   expect(labels[labels.indexOf('Wall') + 1]).toBe('Ideas');
   await nav.getByRole('link', { name: 'Ideas', exact: true }).click();

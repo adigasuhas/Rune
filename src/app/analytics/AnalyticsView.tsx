@@ -17,6 +17,7 @@ import {
   settledDays
 } from '@/lib/analyticsUtils';
 import { getCurrentDateInTimezone, getLocalDateString, isDefaultWorking } from '@/lib/dateUtils';
+import { isOffType } from '@/lib/timeOff';
 import { Button, PageHeader } from '@/components/ui';
 import { ActivityGraph } from '@/components/activity/ActivityGraph';
 import { ReviewHistory } from './ReviewHistory';
@@ -841,7 +842,7 @@ export default function AnalyticsPage() {
       let isWorking = false;
       
       if (config) {
-        isWorking = config.type === 'working' || !['off', 'leave', 'sick', 'other'].includes(config.type);
+        isWorking = !isOffType(config.type);
       } else {
         isWorking = isDefaultWorking(dateStr, accountCreationDateStr);
       }

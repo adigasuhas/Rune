@@ -722,6 +722,7 @@ body {
   --day-weeklyOff: #8b8778;
   --day-leave: var(--slate);
   --day-sick: var(--clay);
+  --day-holiday: #7b4f86;
   --day-other: #b0842c;
 }
 :root[data-theme="dark"] {
@@ -729,12 +730,14 @@ body {
   --day-weeklyOff: #8f8c82;
   --day-leave: var(--slate-bright);
   --day-sick: var(--clay-bright);
+  --day-holiday: #b48cc0;
   --day-other: #c99a4d;
 }
 [data-day-kind] { --day-c: var(--day-working); }
 [data-day-kind="weeklyOff"] { --day-c: var(--day-weeklyOff); }
 [data-day-kind="leave"] { --day-c: var(--day-leave); }
 [data-day-kind="sick"] { --day-c: var(--day-sick); }
+[data-day-kind="holiday"] { --day-c: var(--day-holiday); }
 [data-day-kind="other"] { --day-c: var(--day-other); }
 [data-day-kind="unavailable"] { --day-c: var(--day-weeklyOff); }
 

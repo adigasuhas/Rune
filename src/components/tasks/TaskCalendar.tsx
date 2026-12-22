@@ -62,7 +62,7 @@ export interface DayInfo {
   worked: number;
 }
 
-const KIND_ORDER: DayKind[] = ['working', 'weeklyOff', 'leave', 'sick', 'other', 'unavailable'];
+const KIND_ORDER: DayKind[] = ['working', 'weeklyOff', 'leave', 'sick', 'holiday', 'other', 'unavailable'];
 
 interface Props {
   month: string; // YYYY-MM

@@ -7,6 +7,7 @@ import {
   dayKind,
   dayTypeOf,
   intensityLevel,
+  isOffType,
   leaveWindow,
   parseDayEntries,
   setDayTypes,
@@ -90,12 +91,12 @@ describe('leave allowance', () => {
   it('counts per calendar year by default', () => {
     const w = leaveWindow('YEAR', '2026-11-02');
     expect(w).toEqual({ from: '2026-01-01', until: '2026-12-31', label: '2026' });
-    expect(countLeave(entries, w)).toEqual({ leave: 2, sick: 1 });
+    expect(countLeave(entries, w)).toEqual({ leave: 2, sick: 1, holiday: 0 });
   });
 
   it('or across the availability dates, open ends included', () => {
-    expect(countLeave(entries, leaveWindow('PERIOD', '2026-11-02', { from: '2025-12-01', until: '2026-06-30' }))).toEqual({ leave: 2, sick: 1 });
-    expect(countLeave(entries, leaveWindow('PERIOD', '2026-11-02', { from: '2026-06-01' }))).toEqual({ leave: 2, sick: 0 });
+    expect(countLeave(entries, leaveWindow('PERIOD', '2026-11-02', { from: '2025-12-01', until: '2026-06-30' }))).toEqual({ leave: 2, sick: 1, holiday: 0 });
+    expect(countLeave(entries, leaveWindow('PERIOD', '2026-11-02', { from: '2026-06-01' }))).toEqual({ leave: 2, sick: 0, holiday: 0 });
     // No dates set: falls back to the year.
     expect(leaveWindow('PERIOD', '2026-11-02', {}).label).toBe('2026');
   });
@@ -128,5 +129,27 @@ describe('nextWorkingDay', () => {
     expect(nextWorkingDay('2026-11-13', entries)).toBe('2026-11-18');
     expect(nextWorkingDay('2026-11-20', entries)).toBe('2026-11-21'); // a Saturday marked as working
     expect(nextWorkingDay('2026-11-13', none, { from: null, until: '2026-11-13' })).toBe('2026-11-14'); // nothing available: falls back to the next day
+  });
+});
+
+describe('holidays and closures', () => {
+  // A Christmas break over a week with a day of leave beside it.
+  const stored = setDayTypes('2026-12-21:leave:Travel', dateRange('2026-12-24', '2027-01-01'), 'holiday', 'Christmas break');
+  const entries = parseDayEntries(stored);
+
+  it('are days off, kept with their reason', () => {
+    expect(dayKind('2026-12-25', entries)).toBe('holiday');
+    expect(dayTypeOf('2026-12-25', entries)).toBe('holiday');
+    expect(entries.get('2026-12-25')?.comment).toBe('Christmas break');
+    expect(isOffType('holiday')).toBe(true);
+    expect(isOffType('working')).toBe(false);
+    expect(isOffType(undefined)).toBe(false);
+    expect(isWorkingDate('2026-12-28', stored)).toBe(false);
+    expect(getWorkingDaysBetween('2026-12-21', '2026-12-27', stored)).toEqual(['2026-12-22', '2026-12-23']);
+  });
+
+  it('are never taken from the leave allowance', () => {
+    expect(countLeave(entries, leaveWindow('YEAR', '2026-12-22'))).toEqual({ leave: 1, sick: 0, holiday: 8 });
+    expect(countLeave(entries, leaveWindow('YEAR', '2027-01-05'))).toEqual({ leave: 0, sick: 0, holiday: 1 });
   });
 });

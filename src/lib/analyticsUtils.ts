@@ -4,6 +4,7 @@
 import { getLocalDateString, convertWeekdaysToDates, parseDateTimeInTimezone } from './dateUtils';
 import { countPostponementsOnDays } from './postpone';
 import { openSlotElapsedMs } from './taskElapsed';
+import { isOffType } from './timeOff';
 
 /**
  * Parses a comma-separated string of working days and returns a Set of lowercase day names.
@@ -36,7 +37,7 @@ function isWorkingDay(dateStr: string, workingDaysConfig: string): boolean {
   if (entry) {
     const parts = entry.split(':');
     const type = parts[1] || 'working';
-    return type === 'working' || !['off', 'leave', 'sick', 'other'].includes(type);
+    return !isOffType(type);
   }
   try {
     const d = new Date(dateStr + 'T00:00:00Z');

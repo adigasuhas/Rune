@@ -250,7 +250,7 @@ export function startOfWeekDateString(dateInput: Date | string, timezone: string
 
 export interface WorkingDayOverride {
   date: string; // YYYY-MM-DD
-  type: string; // 'off' | 'leave' | 'other' - never 'working' (that's the absence of an override)
+  type: string; // 'off' | 'leave' | 'sick' | 'holiday' | 'other' - never 'working' (that's the absence of an override)
   comment: string;
 }
 

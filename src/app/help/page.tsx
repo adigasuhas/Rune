@@ -165,7 +165,7 @@ const DOCS_DATA: DocSection[] = [
         ]
       }
     ],
-    keywords: ['calendar', 'events', 'linking tasks', 'rescheduling', 'snap', 'resize', 'drag and drop', 'timeline', 'off day', 'leave', 'sick leave', 'availability']
+    keywords: ['calendar', 'events', 'linking tasks', 'rescheduling', 'snap', 'resize', 'drag and drop', 'timeline', 'off day', 'leave', 'sick leave', 'holiday', 'christmas', 'easter', 'public holiday', 'closure', 'availability']
   },
   {
     id: 'daily-tasks',
@@ -416,7 +416,8 @@ const DOCS_DATA: DocSection[] = [
           'Set when your workday starts and ends, and your deep work window. A 24-hour rule shows both.',
           'Set the dates you are available (a contract or placement, say). Days outside them show as away on your calendars; leave either end empty to keep it open.',
           'Enter how many days of leave and sick leave you have, per calendar year or across your available dates. Rune shows how many are left as you mark days.',
-          'Mark days as working, weekly off, leave, sick leave or other. Pick one day, or shift-click a second day to mark a whole stretch; weekends can be left as they are.',
+          'Mark days as working, weekly off, leave, sick leave, holiday or closure, or other. Pick one day, or shift-click a second day to mark a whole stretch; weekends can be left as they are.',
+          'Use Holiday or closure for days everyone has off, like a Christmas break, Easter, a public holiday or the university closing. They count as days off but aren’t taken from your leave allowance. You can also set one from the day status on Today.',
           'Deep work window and session length record when and for how long you prefer to do deep work. They are saved with your profile and don’t restrict scheduling.'
         ]
       },

@@ -7,6 +7,7 @@ import {
   DAY_KIND_LABEL,
   DAY_KIND_SHORT,
   DAY_TYPES,
+  HOLIDAY_REASONS,
   clearDayTypes,
   countLeave,
   dateRange,
@@ -364,12 +365,18 @@ export function ScheduleSettings({ value, onChange, workingDays, onApplyDays, ti
         </div>
       </Part>
 
-      <Part id="sched-leave" step="iii." title="Leave allowance" hint="How many days of leave and sick leave you have. Days you mark below are counted against them.">
+      <Part id="sched-leave" step="iii." title="Leave allowance" hint="How many days of leave and sick leave you have. Days you mark below are counted against them; holidays and closures aren’t.">
         <div className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Allowance id="sched-leave-days" kind="leave" title="Leave" allowance={value.leaveAllowance} used={used.leave} windowLabel={leaveSpan.label} onChange={(n) => onChange({ leaveAllowance: n })} />
             <Allowance id="sched-sick-days" kind="sick" title="Sick leave" allowance={value.sickLeaveAllowance} used={used.sick} windowLabel={leaveSpan.label} onChange={(n) => onChange({ sickLeaveAllowance: n })} />
           </div>
+          {used.holiday > 0 && (
+            <p data-day-kind="holiday" className="flex items-center gap-2 text-[13px] text-ink-secondary">
+              <span className="day-ink h-2.5 w-2.5 shrink-0 rounded-full" />
+              <span><strong className="font-semibold tabular-nums text-foreground">{used.holiday}</strong> {used.holiday === 1 ? 'holiday or closure day' : 'holiday and closure days'} in {leaveSpan.label}, not taken from your leave.</span>
+            </p>
+          )}
           <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px]">
             <legend className="sr-only">Count the allowance</legend>
             <span className="text-ink-secondary">Allowance is for</span>
@@ -526,7 +533,22 @@ export function ScheduleSettings({ value, onChange, workingDays, onApplyDays, ti
 
               <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
                 <Field label="Reason (optional)" htmlFor="sched-range-reason">
-                  <input id="sched-range-reason" type="text" maxLength={120} value={reason} placeholder={type === 'sick' ? 'e.g. flu' : type === 'leave' ? 'e.g. family visit' : 'e.g. conference, public holiday'} onChange={(e) => setReason(e.target.value)} className={fieldCls} />
+                  <input id="sched-range-reason" type="text" maxLength={120} value={reason} placeholder={type === 'sick' ? 'e.g. flu' : type === 'leave' ? 'e.g. family visit' : type === 'holiday' ? 'e.g. Christmas break' : 'e.g. conference'} onChange={(e) => setReason(e.target.value)} className={fieldCls} />
+                  {type === 'holiday' && (
+                    <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Common reasons">
+                      {HOLIDAY_REASONS.map((r) => (
+                        <button
+                          key={r}
+                          type="button"
+                          aria-pressed={reason === r}
+                          onClick={() => setReason(r)}
+                          className={`h-8 rounded-full border px-3 text-[12.5px] transition-colors ${reason === r ? 'border-foreground bg-surface-raised font-semibold text-foreground' : 'border-border-strong text-ink-secondary hover:border-ink-faint hover:text-foreground'}`}
+                        >
+                          {r}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </Field>
                 {spansWeekend && type !== 'off' && type !== 'working' && (
                   <label className="inline-flex h-10 cursor-pointer items-center gap-2 text-[13px] text-foreground">

@@ -3,7 +3,7 @@
 import { withoutCancelled } from '@/lib/taskCancel';
 import { DEFAULT_CONTEXTS, joinContexts, ownContextsByUse } from '@/lib/taskContext';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { setDayTypes } from '@/lib/timeOff';
+import { HOLIDAY_REASONS, setDayTypes, type DayType } from '@/lib/timeOff';
 import { LoadError } from '@/components/LoadError';
 import Link from 'next/link';
 import { useSession } from '@/context/SessionContext';
@@ -202,7 +202,7 @@ function DashboardPage() {
   const [dayStatusModal, setDayStatusModal] = useState<{
     isOpen: boolean;
     date: string;
-    type: 'working' | 'off' | 'leave' | 'sick' | 'other';
+    type: DayType;
     comment: string;
   }>({
     isOpen: false,
@@ -1706,7 +1706,7 @@ function DashboardPage() {
       const parts = entry.split(':');
       return {
         dateStr: parts[0],
-        type: parts[1] || 'working', // 'working', 'off', 'leave'
+        type: parts[1] || 'working', // a DAY_TYPES value (lib/timeOff)
         comment: parts[2] || ''
       };
     }
@@ -1728,7 +1728,7 @@ function DashboardPage() {
     }
   };
 
-  const handleSaveDashboardDayStatus = async (type: 'working' | 'off' | 'leave' | 'sick' | 'other', comment: string) => {
+  const handleSaveDashboardDayStatus = async (type: DayType, comment: string) => {
     if (!selectedDate || !fullSettings) return;
 
     // The reason is stored inside the date entry, so it can't carry its separators.
@@ -2162,6 +2162,7 @@ function DashboardPage() {
                 let cls = 'text-ink-secondary hover:bg-surface-sunken';
                 let label = 'Working day';
                 let dot = 'bg-primary';
+                let kind: string | undefined;
                 if (dayConf.type === 'off') {
                   cls = 'text-ink-faint hover:bg-surface-sunken';
                   label = `Weekly off${dayConf.comment ? ` · ${dayConf.comment}` : ''}`;
@@ -2174,6 +2175,12 @@ function DashboardPage() {
                   cls = 'text-danger bg-danger-soft';
                   label = `Sick leave${dayConf.comment ? ` · ${dayConf.comment}` : ''}`;
                   dot = 'bg-danger';
+                } else if (dayConf.type === 'holiday') {
+                  // Coloured like the calendars' holiday days.
+                  kind = 'holiday';
+                  cls = 'day-tint day-text';
+                  label = `${dayConf.comment || 'Holiday'}`;
+                  dot = 'day-ink';
                 } else if (dayConf.type === 'other') {
                   cls = 'text-warning bg-warning-soft';
                   label = `Other${dayConf.comment ? ` · ${dayConf.comment}` : ''}`;
@@ -2189,6 +2196,7 @@ function DashboardPage() {
                       comment: dayConf.comment || ''
                     })}
                     title="Change the status of this day"
+                    data-day-kind={kind}
                     className={`h-7 px-2 text-[12.5px] font-medium rounded-[7px] transition-colors flex items-center gap-1.5 ${cls}`}
                   >
                     <span className={`w-1.5 h-1.5 rounded-full ${dot}`} />
@@ -3287,6 +3295,7 @@ function DashboardPage() {
                   <option value="off">Weekly off</option>
                   <option value="leave">Leave</option>
                   <option value="sick">Sick leave</option>
+                  <option value="holiday">Holiday or closure</option>
                   <option value="other">Other</option>
                 </select>
               </div>
@@ -3299,15 +3308,34 @@ function DashboardPage() {
                   <input id="page-reason-required"
                     type="text"
                     value={dayStatusModal.comment}
-                    placeholder="e.g. conference, public holiday"
+                    placeholder={dayStatusModal.type === 'holiday' ? 'e.g. Christmas break' : dayStatusModal.type === 'sick' ? 'e.g. flu' : dayStatusModal.type === 'leave' ? 'e.g. family visit' : 'e.g. conference'}
                     onChange={(e) => setDayStatusModal(prev => ({ ...prev, comment: e.target.value }))}
                     className="w-full bg-surface-raised border border-border rounded-md px-3 py-2 text-foreground text-xs placeholder-muted-foreground focus:outline-none focus:border-border-strong"
                   />
+                  {dayStatusModal.type === 'holiday' && (
+                    <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Common reasons">
+                      {HOLIDAY_REASONS.map((r) => (
+                        <button
+                          key={r}
+                          type="button"
+                          aria-pressed={dayStatusModal.comment === r}
+                          onClick={() => setDayStatusModal(prev => ({ ...prev, comment: r }))}
+                          className={`h-7 rounded-full border px-2.5 text-[12px] transition-colors cursor-pointer ${dayStatusModal.comment === r ? 'border-foreground bg-surface-raised font-semibold text-foreground' : 'border-border text-ink-secondary hover:border-border-strong hover:text-foreground'}`}
+                        >
+                          {r}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
 
               <p className="text-xs text-muted-foreground leading-relaxed bg-surface-raised/50 border border-border/60 rounded-md p-3">
-                This changes your weekly analytics and is saved to your settings.
+                {dayStatusModal.type === 'holiday'
+                  ? 'A day off for everyone, like a break, a public holiday or a closure. It isn’t taken from your leave allowance.'
+                  : dayStatusModal.type === 'leave' || dayStatusModal.type === 'sick'
+                    ? `Counted against your ${dayStatusModal.type === 'sick' ? 'sick leave' : 'leave'} allowance, and saved to your settings.`
+                    : 'This changes your weekly analytics and is saved to your settings.'}
               </p>
             </div>
 

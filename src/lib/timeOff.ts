@@ -9,7 +9,7 @@
  * the user's availability dates is "unavailable".
  */
 
-export type DayKind = 'working' | 'weeklyOff' | 'leave' | 'sick' | 'other' | 'unavailable';
+export type DayKind = 'working' | 'weeklyOff' | 'leave' | 'sick' | 'holiday' | 'other' | 'unavailable';
 
 /** The types a day can be set to, in the order they're offered. */
 export const DAY_TYPES = [
@@ -17,6 +17,7 @@ export const DAY_TYPES = [
   { value: 'off', kind: 'weeklyOff', label: 'Weekly off', short: 'Off' },
   { value: 'leave', kind: 'leave', label: 'Leave', short: 'Leave' },
   { value: 'sick', kind: 'sick', label: 'Sick leave', short: 'Sick' },
+  { value: 'holiday', kind: 'holiday', label: 'Holiday or closure', short: 'Holiday' },
   { value: 'other', kind: 'other', label: 'Other', short: 'Other' },
 ] as const satisfies ReadonlyArray<{ value: string; kind: DayKind; label: string; short: string }>;
 
@@ -27,6 +28,7 @@ export const DAY_KIND_LABEL: Record<DayKind, string> = {
   weeklyOff: 'Weekly off',
   leave: 'Leave',
   sick: 'Sick leave',
+  holiday: 'Holiday or closure',
   other: 'Other',
   unavailable: 'Not available',
 };
@@ -37,12 +39,24 @@ export const DAY_KIND_SHORT: Record<DayKind, string> = {
   weeklyOff: 'Off',
   leave: 'Leave',
   sick: 'Sick',
+  holiday: 'Holiday',
   other: 'Other',
   unavailable: 'Away',
 };
 
 /** Types that are not a working day - for code that only asks "working or not". */
-export const NON_WORKING_TYPES: readonly string[] = ['off', 'leave', 'sick', 'other'];
+export const NON_WORKING_TYPES: readonly string[] = ['off', 'leave', 'sick', 'holiday', 'other'];
+
+/**
+ * Days everyone gets off - a Christmas break, Easter, a public holiday, the
+ * university closing. A day off, but never taken from the leave allowance.
+ */
+export const HOLIDAY_REASONS = ['Christmas break', 'Easter', 'Public holiday', 'University closure'] as const;
+
+/** Whether a stored type is a day off (anything but a working day). */
+export function isOffType(type: string | null | undefined): boolean {
+  return NON_WORKING_TYPES.includes(type || 'working');
+}
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -90,6 +104,7 @@ function kindOfType(type: string): DayKind {
     case 'off': return 'weeklyOff';
     case 'leave': return 'leave';
     case 'sick': return 'sick';
+    case 'holiday': return 'holiday';
     case 'other': return 'other';
     default: return 'working'; // 'working' and anything unrecognised, as elsewhere in Rune
   }
@@ -185,18 +200,20 @@ export function leaveWindow(period: LeavePeriod, todayKey: string, availability?
   return { from: `${year}-01-01`, until: `${year}-12-31`, label: year };
 }
 
-/** Leave and sick days marked inside the window. */
+/** Leave and sick days marked inside the window, and the holidays and closures that aren't taken from either. */
 export function countLeave(entries: Map<string, DayEntry>, window: { from: string | null; until: string | null }) {
   let leave = 0;
   let sick = 0;
+  let holiday = 0;
   for (const [date, entry] of entries) {
     if (!entry.typed) continue;
     if (window.from && date < window.from) continue;
     if (window.until && date > window.until) continue;
     if (entry.type === 'leave') leave++;
     else if (entry.type === 'sick') sick++;
+    else if (entry.type === 'holiday') holiday++;
   }
-  return { leave, sick };
+  return { leave, sick, holiday };
 }
 
 /** Length of the working day in hours ("08:00"-"18:00" -> 10); 8 when unreadable. */
@@ -231,7 +248,7 @@ export function formatHours(h: number): string {
 
 /**
  * The first working day after `after` (YYYY-MM-DD): skips the weekly days
- * off, leave, sick days and anything outside the availability dates, using
+ * off, leave, sick days, holidays and anything outside the availability dates, using
  * the same rules as the calendar. Falls back to the next day if a whole year
  * has no working day.
  */
