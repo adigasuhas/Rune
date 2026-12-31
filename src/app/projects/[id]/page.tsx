@@ -206,7 +206,7 @@ export default function ProjectDetailPage({ params }: PageProps) {
     setOpeningNotebook(true);
     try {
       const res = await fetch(`/api/projects/${id}/notebook`, { method: 'POST' });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         toast('Couldn’t open the notebook', data.error || 'Try again.', 'error');
         return;
@@ -643,32 +643,39 @@ export default function ProjectDetailPage({ params }: PageProps) {
                             {task.name}
                           </span>
                         )}
-                        <span className="hidden shrink-0 text-[12.5px] tabular-nums text-ink-faint md:inline">{shortDay(task.date, user?.timezone || 'UTC')}</span>
-                        {owner && (
-                          <span className="hidden max-w-[10rem] shrink-0 truncate text-[12px] text-ink-faint sm:inline">{owner}</span>
+                        {/* Fixed-width columns from here on, so the owner, the
+                            day, the actions and the hours line up row to row. */}
+                        {project.teamId && (
+                          <span className="hidden w-[9rem] shrink-0 truncate text-[12px] text-ink-faint sm:block">{owner}</span>
                         )}
+                        <span className="hidden w-[3.75rem] shrink-0 text-right text-[12.5px] tabular-nums text-ink-faint md:block">{shortDay(task.date, user?.timezone || 'UTC')}</span>
                         {canEdit && (
-                          <button
-                            onClick={() => setEditingTaskId(task.id)}
-                            className="shrink-0 rounded-[4px] p-1.5 text-ink-faint opacity-0 transition-[opacity,colors] hover:bg-surface-sunken hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
-                            title="Edit task"
-                            aria-label={`Edit ${task.name}`}
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </button>
-                        )}
-                        {canEdit && !isCompleted && (
-                          <button
-                            onClick={() => setBlockingTask(task)}
-                            className={`shrink-0 rounded-[4px] p-1.5 opacity-0 transition-[opacity,colors] hover:bg-surface-sunken focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100 ${isBlocked ? 'text-[var(--color-data-slate)]' : 'text-ink-faint hover:text-foreground'}`}
-                            title={isBlocked ? 'Edit block' : 'Mark blocked'}
-                            aria-label={isBlocked ? 'Edit block' : 'Mark blocked'}
-                          >
-                            <Ban className="h-3.5 w-3.5" />
-                          </button>
+                          <span className="flex w-[3.5rem] shrink-0 items-center justify-end gap-0.5">
+                            <button
+                              onClick={() => setEditingTaskId(task.id)}
+                              className={rowAction('text-ink-faint hover:text-foreground')}
+                              title="Edit task"
+                              aria-label={`Edit ${task.name}`}
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            {isCompleted ? (
+                              // Keeps the pencil in line with the rows that also have a block button.
+                              <span className="h-[26px] w-[26px]" aria-hidden="true" />
+                            ) : (
+                              <button
+                                onClick={() => setBlockingTask(task)}
+                                className={rowAction(isBlocked ? 'text-[var(--color-data-slate)]' : 'text-ink-faint hover:text-foreground')}
+                                title={isBlocked ? 'Edit block' : 'Mark blocked'}
+                                aria-label={isBlocked ? 'Edit block' : 'Mark blocked'}
+                              >
+                                <Ban className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </span>
                         )}
                         <span
-                          className={`max-w-[8.5rem] shrink-0 truncate text-right sm:max-w-[14rem] text-[13px] tabular-nums ${isInProgress ? 'font-medium text-primary' : isBlocked ? 'text-ink-secondary' : 'text-ink-faint'}`}
+                          className={`w-[5.75rem] shrink-0 truncate text-right sm:w-[8.5rem] text-[13px] tabular-nums ${isInProgress ? 'font-medium text-primary' : isBlocked ? 'text-ink-secondary' : 'text-ink-faint'}`}
                           title={isBlocked && task.blockedReason ? task.blockedReason : undefined}
                         >
                           {isInProgress
@@ -808,6 +815,10 @@ const PRIORITY: Record<string, { label: string; cls: string }> = {
   MEDIUM: { label: 'Medium', cls: '' },
   LOW: { label: 'Low', cls: 'text-ink-secondary' },
 };
+
+/** A row's icon button: shown on hover or focus, and always on touch screens. */
+const rowAction = (tone: string) =>
+  `grid h-[26px] w-[26px] place-items-center rounded-[5px] opacity-0 transition-[opacity,colors] hover:bg-surface-sunken focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 ${tone}`;
 
 /** "16 Dec" for a task's day, read in the account's timezone (a task's date is midnight there). */
 function shortDay(iso: string, timezone: string): string {

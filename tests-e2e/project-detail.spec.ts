@@ -114,3 +114,46 @@ test('a task can be edited from its project page', async ({ page }) => {
   await expect(page.getByText(`“${other.name}” is no longer in this project.`)).toBeVisible();
   await expect(tasks.getByRole('listitem').filter({ hasText: other.name })).toHaveCount(0);
 });
+
+test('task rows line up: day, actions and hours in columns, whatever the row holds', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const project = await (await page.request.post('/api/projects', { data: { name: uniqueName('E2E aligned rows') } })).json();
+  cleanup.push(`/api/projects/${project.id}`);
+  const day = new Date().toISOString().slice(0, 10);
+  const make = async (name: string, extra: Record<string, unknown> = {}) => {
+    const t = await (await page.request.post('/api/tasks', { data: { name: uniqueName(name), projectId: project.id, date: day, estimatedTime: 1.5 } })).json();
+    cleanup.push(`/api/tasks/${t.id}`);
+    if (Object.keys(extra).length) await page.request.put(`/api/tasks/${t.id}`, { data: extra });
+    return t;
+  };
+  const rows = [await make('E2E plain'), await make('E2E long blocked', { status: 'BLOCKED', blockedReason: 'Waiting for the cryostat to come back from repair' }), await make('E2E started', { status: 'IN_PROGRESS' }), await make('E2E finished', { status: 'COMPLETED' })];
+
+  await page.goto(`/projects/${project.id}`);
+  const tasks = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Tasks', exact: true }) });
+  await expect(tasks.getByRole('listitem').first()).toBeVisible({ timeout: 15_000 });
+  await tasks.getByRole('button', { name: /^Show \d+ completed$/ }).click();
+
+  const edges = async (locate: (li: ReturnType<typeof tasks.getByRole>) => ReturnType<typeof tasks.getByRole>) => {
+    const out: number[] = [];
+    for (const t of rows) {
+      const box = await locate(tasks.getByRole('listitem').filter({ hasText: t.name })).boundingBox();
+      out.push(Math.round(box!.x + box!.width));
+    }
+    return out;
+  };
+  const same = (xs: number[]) => expect(Math.max(...xs) - Math.min(...xs)).toBeLessThanOrEqual(1);
+  same(await edges((li) => li.getByRole('button', { name: /^Edit E2E/ })));
+  same(await edges((li) => li.getByText(/^\d{1,2} [A-Z][a-z]{2}$/)));
+  same(await edges((li) => li.locator('> span').last()));
+});
+
+test('backups that fail to load say so plainly', async ({ page }) => {
+  const project = await (await page.request.post('/api/projects', { data: { name: uniqueName('E2E backup error') } })).json();
+  cleanup.push(`/api/projects/${project.id}`);
+  // What a crashed route sends: a 500 with no body.
+  await page.route('**/api/backups?projectId=*', (route) => route.fulfill({ status: 500, body: '' }));
+  await page.goto(`/projects/${project.id}`);
+  const panel = page.locator('section[aria-labelledby="project-backups-title"]');
+  await expect(panel).toContainText('Couldn’t load backups.', { timeout: 15_000 });
+  await expect(panel).not.toContainText('JSON');
+});

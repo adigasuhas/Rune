@@ -153,13 +153,15 @@ function useBackups(projectId?: string) {
     () =>
       fetch(`/api/backups${query}`)
         .then(async (res) => {
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.error || 'Couldn’t load backups.');
+          // An empty or non-JSON reply (a server error) reads as {}, so the
+          // panel says something plain instead of a parser message.
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !Array.isArray(data.backups)) throw new Error(data.error || 'Couldn’t load backups. Refresh the page to try again.');
           setBackups(data.backups);
           setExtra(data);
           setError(null);
         })
-        .catch((e) => setError(e instanceof Error ? e.message : 'Couldn’t load backups.'))
+        .catch((e) => setError(e instanceof Error && !(e instanceof SyntaxError) && !(e instanceof TypeError) ? e.message : 'Couldn’t load backups. Check your connection and try again.'))
         .finally(() => setLoading(false)),
     [query]
   );
@@ -172,12 +174,12 @@ function useBackups(projectId?: string) {
     setNotice(null);
     try {
       const res = await fetch('/api/backups', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(projectId ? { projectId } : {}) });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'The backup couldn’t be made.');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'The backup couldn’t be made. Try again.');
       setNotice(data.emailed ? 'Backup made and emailed to you.' : 'Backup made. Download it below.');
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'The backup couldn’t be made.');
+      setError(e instanceof Error && !(e instanceof TypeError) ? e.message : 'The backup couldn’t be made. Check your connection and try again.');
     } finally {
       setWorking(false);
     }
@@ -326,8 +328,8 @@ export function ProjectBackups({ projectId }: { projectId: string }) {
   const setFrequency = async (next: Frequency) => {
     const before = frequency;
     setExtra((e) => ({ ...(e ?? {}), frequency: next }));
-    const res = await fetch('/api/backups/policy', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ projectId, frequency: next }) });
-    if (!res.ok) {
+    const res = await fetch('/api/backups/policy', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ projectId, frequency: next }) }).catch(() => null);
+    if (!res?.ok) {
       setExtra((e) => ({ ...(e ?? {}), frequency: before }));
       setError('Couldn’t save the schedule. Try again.');
     }
