@@ -70,20 +70,21 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/topojson-client": "^3.1.5",
-    "@vitest/coverage-v8": "^4.1.11",
+    "@vitest/coverage-v8": "^4.1.12",
     "eslint": "^9",
     "eslint-config-next": "16.2.9",
     "prisma": "^7.8.0",
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
     "typescript": "^5",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
   },
   "overrides": {
-    "mysql2": "^3.24.4",
+    "mysql2": "^3.27.0",
     "deepmerge-ts": "^8.0.2",
     "isomorphic-dompurify": {
-      "jsdom": "26.1.0"
+      "jsdom": "26.1.0",
+      "parse5": "^8.1.1"
     },
     "effect": "^3.22.1"
   }

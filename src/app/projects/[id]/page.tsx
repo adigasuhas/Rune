@@ -7,8 +7,9 @@ import { useRouter } from 'next/navigation';
 import { useSession } from '@/context/SessionContext';
 import { useConfirm } from '@/components/ConfirmDialog';
 import { useNotifications } from '@/context/NotificationContext';
-import { formatRelativeDeadline } from '@/lib/dateUtils';
+import { formatRelativeDeadline, getLocalDateString } from '@/lib/dateUtils';
 import { BlockTaskDialog } from '@/components/BlockTaskDialog';
+import { EditTaskDialog } from '@/components/tasks/EditTaskDialog';
 import { ObjectChat } from '@/components/ObjectChat';
 import {
   CheckCircle2,
@@ -104,6 +105,7 @@ export default function ProjectDetailPage({ params }: PageProps) {
   // Completed tasks stay folded away until asked for, so the open work leads.
   const [showDone, setShowDone] = useState(false);
   const [blockingTask, setBlockingTask] = useState<Task | null>(null);
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [openingNotebook, setOpeningNotebook] = useState(false);
   // The moment the page opened - for how far through its dates the project is.
   const [now] = useState(() => Date.now());
@@ -627,16 +629,38 @@ export default function ProjectDetailPage({ params }: PageProps) {
                         ) : (
                           <span className="shrink-0 text-ink-faint" title={isBlocked ? 'Blocked' : undefined}>{marker}</span>
                         )}
-                        <span className={`min-w-0 flex-1 truncate text-[14px] ${isCompleted ? 'text-ink-faint line-through' : 'font-medium text-foreground'}`}>
-                          {task.name}
-                        </span>
+                        {canEdit ? (
+                          <button
+                            type="button"
+                            onClick={() => setEditingTaskId(task.id)}
+                            title="Edit task"
+                            className={`min-w-0 flex-1 truncate rounded-[4px] text-left text-[14px] decoration-border-strong underline-offset-4 transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 ${isCompleted ? 'text-ink-faint line-through' : 'font-medium text-foreground'}`}
+                          >
+                            {task.name}
+                          </button>
+                        ) : (
+                          <span className={`min-w-0 flex-1 truncate text-[14px] ${isCompleted ? 'text-ink-faint line-through' : 'font-medium text-foreground'}`}>
+                            {task.name}
+                          </span>
+                        )}
+                        <span className="hidden shrink-0 text-[12.5px] tabular-nums text-ink-faint md:inline">{shortDay(task.date, user?.timezone || 'UTC')}</span>
                         {owner && (
                           <span className="hidden max-w-[10rem] shrink-0 truncate text-[12px] text-ink-faint sm:inline">{owner}</span>
+                        )}
+                        {canEdit && (
+                          <button
+                            onClick={() => setEditingTaskId(task.id)}
+                            className="shrink-0 rounded-[4px] p-1.5 text-ink-faint opacity-0 transition-[opacity,colors] hover:bg-surface-sunken hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+                            title="Edit task"
+                            aria-label={`Edit ${task.name}`}
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
                         )}
                         {canEdit && !isCompleted && (
                           <button
                             onClick={() => setBlockingTask(task)}
-                            className={`shrink-0 rounded-[4px] p-1.5 opacity-0 transition-[opacity,colors] hover:bg-surface-sunken focus-visible:opacity-100 group-hover:opacity-100 ${isBlocked ? 'text-[var(--color-data-slate)]' : 'text-ink-faint hover:text-foreground'}`}
+                            className={`shrink-0 rounded-[4px] p-1.5 opacity-0 transition-[opacity,colors] hover:bg-surface-sunken focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100 ${isBlocked ? 'text-[var(--color-data-slate)]' : 'text-ink-faint hover:text-foreground'}`}
                             title={isBlocked ? 'Edit block' : 'Mark blocked'}
                             aria-label={isBlocked ? 'Edit block' : 'Mark blocked'}
                           >
@@ -748,6 +772,18 @@ export default function ProjectDetailPage({ params }: PageProps) {
         )}
       </div>
 
+      {editingTaskId && (
+        <EditTaskDialog
+          taskId={editingTaskId}
+          onClose={() => setEditingTaskId(null)}
+          onSaved={({ name, moved }) => {
+            setEditingTaskId(null);
+            setRefreshTrigger(prev => prev + 1);
+            toast('Task saved', moved ? `“${name}” is no longer in this project.` : `Changes to “${name}” are saved.`, 'success');
+          }}
+        />
+      )}
+
       {blockingTask && (
         <BlockTaskDialog
           task={blockingTask}
@@ -772,6 +808,12 @@ const PRIORITY: Record<string, { label: string; cls: string }> = {
   MEDIUM: { label: 'Medium', cls: '' },
   LOW: { label: 'Low', cls: 'text-ink-secondary' },
 };
+
+/** "16 Dec" for a task's day, read in the account's timezone (a task's date is midnight there). */
+function shortDay(iso: string, timezone: string): string {
+  const key = getLocalDateString(iso, timezone);
+  return key ? new Date(`${key}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '';
+}
 
 /** One cell of the facts row: a small label over its value, and an optional meter. */
 function Fact({ label, children, meter, className = '', title }: { label: string; children: React.ReactNode; meter?: React.ReactNode; className?: string; title?: string }) {

@@ -51,10 +51,10 @@ test('project facts read once, in one row, with tidy numbers', async ({ page }) 
   await expect(page.getByRole('button', { name: /notebook/i })).toHaveCount(1);
   await expect(page.getByText('Active', { exact: true })).toHaveCount(1);
 
-  // Rows: the estimate is rounded; a blocked task says who it waits on, once.
+  // Rows: the estimate is rounded; a blocked task says who it waits on, once, after its day.
   const tasks = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Tasks', exact: true }) });
   await expect(tasks.getByRole('listitem').filter({ hasText: open.name })).toContainText('2.33h');
-  await expect(tasks.getByRole('listitem').filter({ hasText: blocked.name })).toHaveText(new RegExp(`${blocked.name.replace(/[[\]]/g, '\\$&')}\\s*Waiting on Facility manager$`));
+  await expect(tasks.getByRole('listitem').filter({ hasText: blocked.name })).toHaveText(new RegExp(`${blocked.name.replace(/[[\]]/g, '\\$&')}\\s*\\d{1,2} [A-Z][a-z]{2}\\s*Waiting on Facility manager$`));
 
   // No number anywhere on the page with three or more decimals.
   expect(await page.locator('main').innerText()).not.toMatch(/\d\.\d{3,}/);
@@ -68,4 +68,49 @@ test('project facts read once, in one row, with tidy numbers', async ({ page }) 
   await expect.poll(async () => (await (await page.request.get(`/api/projects/${project.id}`)).json()).goals).toContain('Third objective');
 
   expect((await new AxeBuilder({ page }).include('main').analyze()).violations).toEqual([]);
+});
+
+test('a task can be edited from its project page', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const tz = ((await (await page.request.get('/api/settings')).json()).timezone as string) || 'UTC';
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const later = (() => { const d = new Date(`${today}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + 9); return d.toISOString().slice(0, 10); })();
+  const project = await (await page.request.post('/api/projects', { data: { name: uniqueName('E2E edit from project') } })).json();
+  cleanup.push(`/api/projects/${project.id}`);
+  const task = await (await page.request.post('/api/tasks', { data: { name: uniqueName('E2E draft methods'), projectId: project.id, date: today, estimatedTime: 1, priority: 'MEDIUM' } })).json();
+  cleanup.push(`/api/tasks/${task.id}`);
+  const other = await (await page.request.post('/api/tasks', { data: { name: uniqueName('E2E leaves project'), projectId: project.id, date: today, estimatedTime: 1 } })).json();
+  cleanup.push(`/api/tasks/${other.id}`);
+
+  await page.goto(`/projects/${project.id}`);
+  const tasks = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Tasks', exact: true }) });
+  const row = tasks.getByRole('listitem').filter({ hasText: task.name });
+  await expect(row).toBeVisible({ timeout: 15_000 });
+
+  // The pencil (or the name itself) opens the full edit form, filled in.
+  await row.hover();
+  await row.getByRole('button', { name: `Edit ${task.name}` }).click();
+  const name = page.getByLabel('Task name');
+  await expect(name).toHaveValue(task.name);
+  await expect(page.getByLabel('Planned date')).toHaveValue(today);
+  expect((await new AxeBuilder({ page }).include('[role="dialog"]').analyze()).violations).toEqual([]);
+
+  const renamed = `${task.name} v2`;
+  await name.fill(renamed);
+  await page.getByLabel('Planned date').fill(later);
+  await page.locator('#taskformmodal-priority').selectOption('HIGH');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByText(`Changes to “${renamed}” are saved.`)).toBeVisible();
+  await expect(tasks.getByRole('listitem').filter({ hasText: renamed })).toBeVisible();
+  const saved = await (await page.request.get(`/api/tasks/${task.id}`)).json();
+  expect(saved).toMatchObject({ name: renamed, priority: 'HIGH', projectId: project.id });
+  expect(new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(saved.date))).toBe(later);
+
+  // Moving a task out of the project takes it off this page.
+  await tasks.getByRole('button', { name: other.name, exact: true }).click();
+  await expect(page.getByLabel('Task name')).toHaveValue(other.name);
+  await page.locator('#taskformmodal-project').selectOption('');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByText(`“${other.name}” is no longer in this project.`)).toBeVisible();
+  await expect(tasks.getByRole('listitem').filter({ hasText: other.name })).toHaveCount(0);
 });
