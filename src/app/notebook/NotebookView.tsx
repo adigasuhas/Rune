@@ -27,7 +27,7 @@ import { useConfirm } from '@/components/ConfirmDialog';
 import { useNotifications } from '@/context/NotificationContext';
 import { useNotebookDirty } from '@/context/NotebookDirtyContext';
 import type { Notebook, NotebookPage, RevisionListItem, OutlineEntry } from './types';
-import { getNotebookColor, downloadPdfBlob, cleanExportName, computeOutline, computeEquationsList, computeReferencesList } from './notebookHelpers';
+import { getNotebookColor, downloadPdfBlob, downloadDocxBlob, cleanExportName, computeOutline, computeEquationsList, computeReferencesList } from './notebookHelpers';
 import { tintHex } from '@/lib/latex/colors';
 import {
   BookOpen,
@@ -251,6 +251,13 @@ export default function NotebookPage() {
   const exportBaseName = cleanExportName(exportName);
   const [exportIncludeHeader, setExportIncludeHeader] = useState(true);
   const [exportIncludeFooter, setExportIncludeFooter] = useState(true);
+  // PDF, or a Word document (.docx) set the same way: remembered per browser
+  // and read back each time the dialog opens.
+  const [exportFormat, setExportFormatState] = useState<'pdf' | 'docx'>('pdf');
+  const setExportFormat = (v: 'pdf' | 'docx') => {
+    setExportFormatState(v);
+    try { window.localStorage.setItem('rune-export-format', v); } catch { /* not remembered */ }
+  };
 
   // Notebook settings modal and color override
   const [editingNotebook, setEditingNotebook] = useState<Notebook | null>(null);
@@ -1062,12 +1069,61 @@ export default function NotebookPage() {
   };
 
 
-  const openPdfExport = () => {
+  const openPdfExport = (format?: 'pdf' | 'docx') => {
     if (!activeNotebook) return;
+    if (format) setExportFormat(format);
+    else {
+      let rememberedFormat: string | null = null;
+      try { rememberedFormat = window.localStorage.getItem('rune-export-format'); } catch { /* storage blocked: PDF */ }
+      setExportFormatState(rememberedFormat === 'docx' ? 'docx' : 'pdf');
+    }
     let remembered: string | null = null;
     try { remembered = window.localStorage.getItem(`rune-pdf-name:${activeNotebook.id}`); } catch { /* not remembered */ }
     setExportName(remembered || activeNotebook.title);
     setIsPdfExportModalOpen(true);
+  };
+
+  const requestExport = () => (exportFormat === 'docx' ? requestDocxExport() : requestPdfExport());
+
+  /** The same document as a Word file: same name, style, running head and page numbers. */
+  const requestDocxExport = async () => {
+    if (!activeNotebook || !exportBaseName || isExportingPdf) return;
+    setIsExportingPdf(true);
+    try {
+      const res = await fetch(`/api/notebooks/${activeNotebook.id}/export-docx`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: exportBaseName,
+          profile: exportProfile,
+          includeHeader: exportIncludeHeader,
+          includeFooter: exportIncludeFooter,
+          // Export what's on screen, unsaved edits included, without saving.
+          content: pageContent,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        toast('Export failed', err.error || 'The Word document couldn’t be made. Try again.', 'error');
+        return;
+      }
+      const blob = await res.blob();
+      const head = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
+      // A .docx is a zip, so it starts "PK".
+      if (!(res.headers.get('content-type') || '').includes('wordprocessingml') || head[0] !== 0x50 || head[1] !== 0x4b) {
+        toast('Export failed', 'The server didn’t send back a Word document. Try again.', 'error');
+        return;
+      }
+      downloadDocxBlob(blob, exportBaseName);
+      try { window.localStorage.setItem(`rune-pdf-name:${activeNotebook.id}`, exportBaseName); } catch { /* not remembered */ }
+      setIsPdfExportModalOpen(false);
+      toast('Word document exported', `${exportBaseName}.docx is in your downloads.`, 'success');
+    } catch (err) {
+      console.error('Error exporting Word document:', err);
+      toast('Export failed', 'The Word document couldn’t be made. Try again.', 'error');
+    } finally {
+      setIsExportingPdf(false);
+    }
   };
 
   const requestPdfExport = async () => {
@@ -1283,7 +1339,8 @@ export default function NotebookPage() {
         items.push({ id: `tpl-${tpl.name}`, group: 'Insert template', label: tpl.name, action: () => insertTemplateBlock(tpl) });
       });
       items.push({ id: 'history', group: 'Document', label: 'Version history', action: () => openHistory() });
-      items.push({ id: 'export', group: 'Document', label: 'Export PDF', action: openPdfExport });
+      items.push({ id: 'export', group: 'Document', label: 'Export PDF', action: () => openPdfExport('pdf') });
+      items.push({ id: 'export-docx', group: 'Document', label: 'Export Word document (.docx)', action: () => openPdfExport('docx') });
       items.push({ id: 'view-edit', group: 'View', label: 'Write', action: () => setViewMode('edit') });
       items.push({ id: 'view-split', group: 'View', label: 'Split', action: () => setViewMode('split') });
       items.push({ id: 'view-preview', group: 'View', label: 'Preview', action: () => setViewMode('preview') });
@@ -1700,9 +1757,9 @@ export default function NotebookPage() {
                 </button>
 
                 <button
-                  onClick={openPdfExport}
+                  onClick={() => openPdfExport()}
                   className="h-8 px-2.5 text-[13px] font-medium rounded-[8px] text-ink-secondary hover:bg-surface-sunken hover:text-foreground transition-colors flex items-center gap-1.5"
-                  title="Export to PDF"
+                  title="Export as PDF or Word"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>Export</span>
@@ -2566,18 +2623,44 @@ export default function NotebookPage() {
         </div>
       )}
 
-      {/* MODAL: EXPORT PDF */}
+      {/* MODAL: EXPORT (PDF or Word) */}
       {isPdfExportModalOpen && activeNotebook && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="w-full max-w-md bg-card border border-border rounded-md p-6 shadow-[var(--shadow-modal)] space-y-5">
+          <div role="dialog" aria-modal="true" aria-labelledby="export-dialog-title" className="w-full max-w-md bg-card border border-border rounded-md p-6 shadow-[var(--shadow-modal)] space-y-5">
             <div className="flex justify-between items-center">
-              <h4 className="text-sm font-semibold text-foreground flex items-center gap-1.5">
-                <FileDown className="w-4.5 h-4.5 text-primary" /> Export to PDF
+              <h4 id="export-dialog-title" className="text-sm font-semibold text-foreground flex items-center gap-1.5">
+                <FileDown className="w-4.5 h-4.5 text-primary" /> Export
               </h4>
               <button onClick={() => setIsPdfExportModalOpen(false)} className="p-1 hover:bg-surface-raised text-muted-foreground hover:text-foreground rounded-lg cursor-pointer" aria-label="Close">
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {/* PDF or Word: the same page, the same template. */}
+            <fieldset>
+              <legend className="mb-2 text-[12.5px] font-semibold text-foreground">File type</legend>
+              <div className="grid grid-cols-2 gap-0.5 rounded-[9px] bg-surface-sunken p-0.5">
+                {([
+                  { v: 'pdf', name: 'PDF', ext: '.pdf', note: 'To read, print or send' },
+                  { v: 'docx', name: 'Word', ext: '.docx', note: 'To keep editing' },
+                ] as const).map((o) => {
+                  const on = exportFormat === o.v;
+                  return (
+                    <label
+                      key={o.v}
+                      className={`flex cursor-pointer items-center justify-between gap-2 rounded-[7px] px-2.5 py-1.5 transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-primary ${on ? 'bg-surface text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.08)]' : 'text-ink-secondary hover:text-foreground'}`}
+                    >
+                      <input type="radio" name="export-format" value={o.v} checked={on} onChange={() => setExportFormat(o.v)} className="sr-only" />
+                      <span className="min-w-0">
+                        <span className="block text-[13px] font-medium leading-tight">{o.name}</span>
+                        <span className="block truncate text-[11px] leading-tight text-ink-secondary">{o.note}</span>
+                      </span>
+                      <span aria-hidden="true" className="shrink-0 font-mono text-[11px] text-ink-faint">{o.ext}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
 
             <div>
               <label htmlFor="pdf-export-name" className="mb-1.5 block text-[12.5px] font-semibold text-foreground">Name</label>
@@ -2587,7 +2670,7 @@ export default function NotebookPage() {
                   type="text"
                   value={exportName}
                   onChange={(e) => setExportName(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void requestPdfExport(); } }}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void requestExport(); } }}
                   maxLength={150}
                   autoComplete="off"
                   spellCheck={false}
@@ -2595,7 +2678,7 @@ export default function NotebookPage() {
                   className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm text-foreground placeholder-muted-foreground focus:outline-none"
                   placeholder={activeNotebook.title}
                 />
-                <span aria-hidden="true" className="flex items-center border-l border-border bg-surface-sunken/60 px-2.5 font-mono text-[12px] text-ink-faint">.pdf</span>
+                <span aria-hidden="true" className="flex items-center border-l border-border bg-surface-sunken/60 px-2.5 font-mono text-[12px] text-ink-faint">{exportFormat === 'docx' ? '.docx' : '.pdf'}</span>
               </div>
               <p id="pdf-export-name-hint" className="mt-1.5 text-[11px] leading-snug text-ink-secondary">
                 Printed in the running head and used as the file name.
@@ -2607,7 +2690,7 @@ export default function NotebookPage() {
               <div className="grid grid-cols-2 gap-2">
                 {([
                   { v: 'article', name: 'Article', note: 'LaTeX article: Computer Modern, numbered sections', face: 'KaTeX_Main, Georgia, serif', ink: '#111111' },
-                  { v: 'preview', name: 'Preview', note: 'As the preview shows it: Newsreader, open spacing', face: 'var(--font-newsreader), Georgia, serif', ink: '#111111' },
+                  { v: 'preview', name: 'Preview', note: exportFormat === 'docx' ? 'As the preview shows it, open spacing (Georgia in Word)' : 'As the preview shows it: Newsreader, open spacing', face: 'var(--font-newsreader), Georgia, serif', ink: '#111111' },
                 ] as const).map((o) => {
                   const on = exportProfile === o.v;
                   return (
@@ -2656,8 +2739,8 @@ export default function NotebookPage() {
               <button onClick={() => setIsPdfExportModalOpen(false)} disabled={isExportingPdf} className="px-3.5 py-2 border border-border hover:border-border-strong text-muted-foreground hover:text-foreground rounded-md text-xs font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
                 Cancel
               </button>
-              <button onClick={requestPdfExport} disabled={isExportingPdf || !exportBaseName} className="px-4.5 py-2 bg-primary hover:bg-primary-hover text-primary-foreground font-bold rounded-full text-xs cursor-pointer flex items-center gap-1 disabled:opacity-60 disabled:cursor-not-allowed">
-                {isExportingPdf ? (<><RefreshCw className="w-3.5 h-3.5 animate-spin" /> Generating…</>) : (<><FileDown className="w-3.5 h-3.5" /> Export PDF</>)}
+              <button onClick={requestExport} disabled={isExportingPdf || !exportBaseName} className="px-4.5 py-2 bg-primary hover:bg-primary-hover text-primary-foreground font-bold rounded-full text-xs cursor-pointer flex items-center gap-1 disabled:opacity-60 disabled:cursor-not-allowed">
+                {isExportingPdf ? (<><RefreshCw className="w-3.5 h-3.5 animate-spin" /> Generating…</>) : (<><FileDown className="w-3.5 h-3.5" /> {exportFormat === 'docx' ? 'Export Word' : 'Export PDF'}</>)}
               </button>
             </div>
           </div>

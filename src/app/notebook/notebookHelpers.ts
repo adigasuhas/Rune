@@ -24,23 +24,32 @@ export function hexToRgba(hex: string, alpha: number): string {
  * The export name as typed, made safe to save: the writer's own words and
  * spacing are kept (no underscores), and only what no file system allows
  * - / \\ : * ? " < > | and control characters - is dropped. A typed ".pdf"
- * is left off, since it's added on download. Empty when nothing usable is left.
+ * or ".docx" is left off, since it's added on download. Empty when nothing usable is left.
  */
 export function cleanExportName(name: string): string {
   return name
     .replace(/[/\\:*?"<>|\u0000-\u001f\u007f]/g, '')
     .replace(/\s+/g, ' ')
     .trim()
-    .replace(/\.pdf$/i, '')
+    .replace(/\.(pdf|docx)$/i, '')
     .replace(/^[.\s]+|[.\s]+$/g, '');
 }
 
 /** Triggers a browser download of a PDF Blob under `${fileNameBase}.pdf`. */
 export function downloadPdfBlob(blob: Blob, fileNameBase: string): void {
+  downloadBlob(blob, `${fileNameBase}.pdf`);
+}
+
+/** Saves an exported Word document as `<name>.docx`. */
+export function downloadDocxBlob(blob: Blob, fileNameBase: string): void {
+  downloadBlob(blob, `${fileNameBase}.docx`);
+}
+
+function downloadBlob(blob: Blob, fileName: string): void {
   const url = window.URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `${fileNameBase}.pdf`;
+  link.download = fileName;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

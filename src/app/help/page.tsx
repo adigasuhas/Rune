@@ -516,12 +516,14 @@ const DOCS_DATA: DocSection[] = [
         ]
       },
       {
-        title: 'Notebook (PDF)',
-        description: 'Export a notebook as a finished document.',
+        title: 'Notebook (PDF or Word)',
+        description: 'Export a notebook, or minutes of meeting, as a finished document.',
         details: [
-          'Select Export in the notebook toolbar.',
-          'Choose a profile (Research report, Full, or Minimal) and whether to include a cover page, header, footer, and summary page.',
-          'Formatting, equations, figures, and references are kept.'
+          'Select Export in the notebook toolbar, then choose PDF or Word (.docx).',
+          'Give it a name. The name is printed in the running head and used as the file name.',
+          'Choose a style: Article (set like a LaTeX article) or Preview (as the preview shows it). The Word file is set the same way as the PDF, with the same running head and page numbers.',
+          'Minutes of meeting stay unnumbered, and each meeting starts on a new page.',
+          'In Word, equations stay editable, and headings use Word’s own heading styles, so the navigation pane shows them.'
         ]
       },
       {
@@ -533,7 +535,7 @@ const DOCS_DATA: DocSection[] = [
         ]
       }
     ],
-    keywords: ['pdf export', 'reports', 'task reports', 'notebook reports', 'print', 'pdf', 'csv']
+    keywords: ['pdf export', 'word export', 'docx', 'minutes of meeting', 'reports', 'task reports', 'notebook reports', 'print', 'pdf', 'csv']
   },
   {
     id: 'faq',

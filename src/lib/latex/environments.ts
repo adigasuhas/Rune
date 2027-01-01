@@ -104,7 +104,7 @@ export function renderEnvironment(
         ${imgUrl ? `<img src="${imgUrl}" alt="${altText}" class="ltx-img max-h-96 w-auto object-contain rounded-md" />` : '<div class="text-ink-secondary text-xs italic">[No Image Specified]</div>'}
         ${captionText ? `
           <div class="ltx-caption text-center ${capClass} max-w-lg leading-relaxed">
-            <span class="ltx-captag ${tagClass}">Figure ${tagValue || ''}:</span> ${inline(captionText)}
+            <span class="ltx-captag ${tagClass}">Figure${tagValue ? ` ${tagValue}` : ''}:</span> ${inline(captionText)}
           </div>
         ` : ''}
       </div>
@@ -133,7 +133,7 @@ export function renderEnvironment(
       <div class="ltx-table my-6 p-4 rounded-md ${borderClass} flex flex-col items-center gap-4 page-break-inside-avoid">
         ${captionText ? `
           <div class="ltx-caption text-center ${capClass} max-w-lg leading-relaxed">
-            <span class="ltx-captag ${tagClass}">Table ${tagValue || ''}:</span> ${inline(captionText)}
+            <span class="ltx-captag ${tagClass}">Table${tagValue ? ` ${tagValue}` : ''}:</span> ${inline(captionText)}
           </div>
         ` : ''}
         <div class="ltx-tabular-wrap w-full overflow-x-auto flex justify-center">${renderedTable}</div>

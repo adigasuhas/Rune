@@ -132,6 +132,7 @@ Text.`);
     expect(cleanExportName('Group meetings – Nov 2026')).toBe('Group meetings – Nov 2026');
     expect(cleanExportName('  Weekly   MOM  ')).toBe('Weekly MOM');
     expect(cleanExportName('Report.pdf')).toBe('Report');
+    expect(cleanExportName('Minutes.DOCX')).toBe('Minutes');
     expect(cleanExportName('a/b\\c:d*e?f"g<h>i|j')).toBe('abcdefghij');
     expect(cleanExportName('...')).toBe('');
     expect(cleanExportName('   ')).toBe('');

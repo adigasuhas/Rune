@@ -34,12 +34,14 @@
     "@prisma/client": "^7.8.0",
     "@sparticuz/chromium": "^149.0.0",
     "countries-and-timezones": "^3.10.0",
+    "docx": "^9.24.0",
     "dotenv": "^17.4.2",
     "fflate": "^0.8.3",
     "ffmpeg-static": "^5.2.0",
     "framer-motion": "^13.4.0",
     "isomorphic-dompurify": "^3.19.0",
     "jose": "^6.2.3",
+    "jsdom": "^26.1.0",
     "katex": "^0.19.0",
     "lucide-react": "^1.17.0",
     "monaco-editor": "^0.53.0",
@@ -62,6 +64,7 @@
     "@electric-sql/pglite-socket": "^0.2.11",
     "@playwright/test": "^1.63.0",
     "@tailwindcss/postcss": "^4",
+    "@types/jsdom": "^21.1.7",
     "@types/katex": "^0.16.8",
     "@types/node": "^20",
     "@types/nodemailer": "^8.0.2",
@@ -83,9 +86,9 @@
     "mysql2": "^3.27.0",
     "deepmerge-ts": "^8.0.2",
     "isomorphic-dompurify": {
-      "jsdom": "26.1.0",
-      "parse5": "^8.1.1"
+      "jsdom": "26.1.0"
     },
+    "parse5": "^8.1.1",
     "effect": "^3.22.1"
   }
 }

@@ -76,7 +76,7 @@ export default function UserGuidePage() {
       <H2>Exporting your work</H2>
       <UL>
         <li><strong className="text-foreground">Tasks (PDF):</strong> on Tasks, select Export, then choose a date range, projects, status, and priority.</li>
-        <li><strong className="text-foreground">Notebook (PDF):</strong> in a notebook, select Export, give the PDF a name (it’s printed in the running head and used as the file name), then choose a style: Article (LaTeX article, the default) or Preview (as the preview shows it). The running head and page numbers are on by default.</li>
+        <li><strong className="text-foreground">Notebook (PDF or Word):</strong> in a notebook, select Export and choose PDF or Word (.docx). Give the file a name (it’s printed in the running head and used as the file name), then choose a style: Article (LaTeX article, the default) or Preview (as the preview shows it). The running head and page numbers are on by default. The Word file is set like the PDF, and its equations stay editable.</li>
         <li><strong className="text-foreground">Runs (PDF):</strong> on the Runs History tab, select Export PDF to save the runs matching your filters.</li>
         <li><strong className="text-foreground">Objectives (CSV):</strong> on Analytics, under Time by objective, select Export CSV.</li>
       </UL>

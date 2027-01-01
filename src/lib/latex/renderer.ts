@@ -129,7 +129,8 @@ export function parseLatexToHtml(
           const argNodes = parseLatex(node.args[0] || '');
           html += `<u>${renderNodes(argNodes)}</u>`;
         } else if (cmdName === 'texttt') {
-          const contentStr = node.args[0] || '';
+          // Verbatim-ish, but LaTeX's escapes still print their character (\_ is _).
+          const contentStr = (node.args[0] || '').replace(/\\([_%&#$])/g, '$1');
           html += `<code class="ltx-tt bg-surface-sunken border border-border px-1.5 py-0.5 rounded text-xs font-mono text-foreground">${escapeHtml(contentStr)}</code>`;
         } else if (cmdName === 'textsf') {
           const argNodes = parseLatex(node.args[0] || '');
@@ -276,6 +277,10 @@ export function parseLatexToHtml(
         // G. Print Bibliography command
         else if (cmdName === 'printbibliography') {
           html += `<!--BIBLIOGRAPHY_PLACEHOLDER-->`;
+        }
+        // LaTeX's escaped specials: \% \& \# \_ print the character itself.
+        else if (node.name === '%' || node.name === '&' || node.name === '#' || node.name === '_') {
+          html += escapeHtml(node.name);
         }
       }
     }

@@ -51,7 +51,7 @@ const nextConfig: NextConfig = {
   // both resolve real on-disk paths (a binary, ONNX/WASM assets) via
   // `__dirname`, which Turbopack otherwise rewrites to a placeholder and
   // breaks with `ENOENT`.
-  serverExternalPackages: ["puppeteer-core", "@sparticuz/chromium", "isomorphic-dompurify", "katex", "ffmpeg-static", "@huggingface/transformers"],
+  serverExternalPackages: ["puppeteer-core", "@sparticuz/chromium", "isomorphic-dompurify", "jsdom", "katex", "ffmpeg-static", "@huggingface/transformers"],
   // Standalone output only copies what the tracer sees `import`ed - the PDF
   // route reads these files with `fs`, so name them explicitly. Local
   // dictation's ONNX Runtime backend `dlopen`s its shared libraries itself
@@ -65,6 +65,8 @@ const nextConfig: NextConfig = {
     // without its browser and every export fails. The app's own font files
     // are read at run time too (the PDF's Thesis and Preview faces).
     "/api/notebooks/\\[id\\]/export-pdf": ["./node_modules/katex/dist/**", "./node_modules/@sparticuz/chromium/bin/**", "./src/app/fonts/*.woff2"],
+    // The Word export embeds KaTeX's Computer Modern faces (Article style).
+    "/api/notebooks/\\[id\\]/export-docx": ["./node_modules/katex/dist/fonts/KaTeX_Main-*.ttf", "./node_modules/katex/dist/fonts/KaTeX_Typewriter-Regular.ttf", "./node_modules/katex/dist/katex.min.css"],
     // The whole package: transformers.js loads it by name at runtime, so the
     // tracer sees neither its JS entry point nor the native libraries.
     "/api/dictation/status": ["./node_modules/onnxruntime-node/**", "./node_modules/onnxruntime-common/**"],

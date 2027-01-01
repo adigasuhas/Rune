@@ -95,8 +95,15 @@ export function tokenize(source: string): Token[] {
       }
     }
 
-    // LaTeX comments starting with %
+    // LaTeX comments starting with % - but \% is a percent sign, not a comment.
     if (char === '%') {
+      let backslashes = 0;
+      for (let t = i - 1; t >= 0 && source[t] === '\\'; t--) backslashes++;
+      if (backslashes % 2 === 1) {
+        tokens.push({ type: 'char', value: '%' });
+        i++;
+        continue;
+      }
       const start = i + 1;
       let end = start;
       while (end < source.length && source[end] !== '\n') {

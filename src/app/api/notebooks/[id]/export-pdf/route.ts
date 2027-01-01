@@ -8,6 +8,7 @@ import { db } from '@/lib/db';
 import { buildNotebookExportHtml, buildPdfFooterTemplate, buildPdfHeaderTemplate, ExportOptions, ExportPage, pdfStyleFor, stripPageMetadata } from '@/lib/notebookExport';
 import { enforceRateLimit } from '@/lib/rateLimit';
 import { readLocalUpload, mimeForStoredName } from '@/lib/storage';
+import { resolveKatexDistDir } from '@/lib/notebookExportAssets';
 
 const exportOptionsSchema = z.object({
   // The name the writer gave this export - the running head and the PDF's
@@ -63,36 +64,6 @@ let cachedKatexCssBlock: string | null = null;
  * old CDN-based export's offline/version-mismatch bugs). Computed once per
  * server process and cached in memory.
  */
-/**
- * Locates the on-disk `katex/dist` directory. `require.resolve` is preferred
- * (scopes the serverless file-trace), but under Turbopack it can return a
- * bundler-internal `[project]/…` pseudo-path that isn't real, so we validate
- * the result and fall back to the app's own `node_modules`.
- */
-function resolveKatexDistDir(): string | null {
-  const candidates: string[] = [];
-  try {
-    const pkg = require.resolve('katex/package.json');
-    if (pkg && path.isAbsolute(pkg) && !pkg.startsWith('[')) {
-      candidates.push(path.join(path.dirname(pkg), 'dist'));
-    }
-  } catch {
-    /* fall through to cwd-based lookup */
-  }
-  // Runtime-only fallback. `outputFileTracingIncludes` in next.config.ts is
-  // what actually ships katex/dist into the standalone build; keep this path
-  // out of the file trace so it doesn't drag the whole project in.
-  candidates.push(path.join(/*turbopackIgnore: true*/ process.cwd(), 'node_modules', 'katex', 'dist'));
-  for (const dir of candidates) {
-    try {
-      if (fs.existsSync(path.join(dir, 'katex.min.css'))) return dir;
-    } catch {
-      /* try next candidate */
-    }
-  }
-  return null;
-}
-
 function getInlinedKatexCssBlock(): string {
   if (cachedKatexCssBlock) return cachedKatexCssBlock;
 
