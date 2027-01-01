@@ -70,6 +70,11 @@ export default defineConfig({
     timeout: 60_000,
     env: {
       NODE_ENV: 'development',
+      // Run the app the way Vercel does: no require() of ES modules. Node 24
+      // allows it, so without this a server module that only loads there
+      // (jsdom reaching an ESM-only parse5) passes every test here and then
+      // fails in production with ERR_REQUIRE_ESM. See next.config.ts.
+      NODE_OPTIONS: [process.env.NODE_OPTIONS, '--no-experimental-require-module'].filter(Boolean).join(' '),
     },
   },
 });

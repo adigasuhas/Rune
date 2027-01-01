@@ -136,7 +136,7 @@ Vercel has no system Chromium, so the export route uses the browser bundled in `
 
 Don't set `PUPPETEER_EXECUTABLE_PATH` on Vercel - it switches the route away from the bundled browser.
 
-The HTML sanitizer (`isomorphic-dompurify`) runs on `jsdom`, which `package.json` pins to 26.x through `overrides`. Newer `jsdom` releases pull in packages that are ES modules only (`@exodus/bytes`, `html-encoding-sniffer` 6), and Vercel's Node runtime can't `require()` them: notebook export, comments and the review page then fail with `ERR_REQUIRE_ESM`. Keep the pin until that changes.
+The HTML sanitizer (`isomorphic-dompurify`) runs on `jsdom`, and Vercel's Node runtime can't `require()` an ES module. jsdom needs `parse5`, and the only `parse5` without a known vulnerability (8.1.1 and later) is an ES module. So `next.config.ts` bundles jsdom into the server build (`transpilePackages`) instead of loading it from `node_modules` at run time. Keep it that way. If jsdom goes back to being loaded at run time, every route that sanitises fails with `ERR_REQUIRE_ESM`: PDF and Word export, backups, and wall notes. The symptom is an empty 500, which the browser reports as "Unexpected end of JSON input". `package.json` also pins jsdom to 26.x through `overrides`. Newer releases pull in more ES-module-only packages. The e2e suite runs the app with `--no-experimental-require-module`, as Vercel does, so CI catches this before it ships.
 
 ### Scheduled backups on Vercel
 

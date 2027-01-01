@@ -27,7 +27,7 @@ import { useConfirm } from '@/components/ConfirmDialog';
 import { useNotifications } from '@/context/NotificationContext';
 import { useNotebookDirty } from '@/context/NotebookDirtyContext';
 import type { Notebook, NotebookPage, RevisionListItem, OutlineEntry } from './types';
-import { getNotebookColor, downloadPdfBlob, downloadDocxBlob, cleanExportName, computeOutline, computeEquationsList, computeReferencesList } from './notebookHelpers';
+import { getNotebookColor, downloadPdfBlob, downloadDocxBlob, exportFailureMessage, exportNetworkMessage, cleanExportName, computeOutline, computeEquationsList, computeReferencesList } from './notebookHelpers';
 import { tintHex } from '@/lib/latex/colors';
 import {
   BookOpen,
@@ -1103,15 +1103,14 @@ export default function NotebookPage() {
         }),
       });
       if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        toast('Export failed', err.error || 'The Word document couldn’t be made. Try again.', 'error');
+        toast('Word export failed', await exportFailureMessage(res, 'Word document'), 'error');
         return;
       }
       const blob = await res.blob();
       const head = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
       // A .docx is a zip, so it starts "PK".
       if (!(res.headers.get('content-type') || '').includes('wordprocessingml') || head[0] !== 0x50 || head[1] !== 0x4b) {
-        toast('Export failed', 'The server didn’t send back a Word document. Try again.', 'error');
+        toast('Word export failed', 'The server sent back something that isn’t a Word document. Try again.', 'error');
         return;
       }
       downloadDocxBlob(blob, exportBaseName);
@@ -1120,7 +1119,7 @@ export default function NotebookPage() {
       toast('Word document exported', `${exportBaseName}.docx is in your downloads.`, 'success');
     } catch (err) {
       console.error('Error exporting Word document:', err);
-      toast('Export failed', 'The Word document couldn’t be made. Try again.', 'error');
+      toast('Word export failed', exportNetworkMessage('Word document', err), 'error');
     } finally {
       setIsExportingPdf(false);
     }
@@ -1147,14 +1146,13 @@ export default function NotebookPage() {
         })
       });
       if (!res.ok) {
-        const err = await res.json().catch(() => ({ error: 'Export failed' }));
-        toast('Export failed', err.error || 'The PDF couldn’t be generated. Try again.', 'error');
+        toast('PDF export failed', await exportFailureMessage(res, 'PDF'), 'error');
         return;
       }
       const blob = await res.blob();
       const head = new Uint8Array(await blob.slice(0, 5).arrayBuffer());
       if (!(res.headers.get('content-type') || '').includes('application/pdf') || String.fromCharCode(...head) !== '%PDF-') {
-        toast('Export failed', 'The server didn’t send back a PDF. Try again.', 'error');
+        toast('PDF export failed', 'The server sent back something that isn’t a PDF. Try again.', 'error');
         return;
       }
       downloadPdfBlob(blob, exportBaseName);
@@ -1163,7 +1161,7 @@ export default function NotebookPage() {
       toast('PDF exported', `${exportBaseName}.pdf is in your downloads.`, 'success');
     } catch (err) {
       console.error('Error exporting PDF:', err);
-      toast('Export failed', 'The PDF couldn’t be generated. Try again.', 'error');
+      toast('PDF export failed', exportNetworkMessage('PDF', err), 'error');
     } finally {
       setIsExportingPdf(false);
     }

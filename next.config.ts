@@ -39,6 +39,8 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   // Don't let `next dev` write an AGENTS.md into the repo.
   agentRules: false,
+  // ...including its upgrade-reminder block, which is a separate setting.
+  experimental: { agentUpgrade: false },
   poweredByHeader: false,
   // Lean, self-contained server bundle for the Docker image (see Dockerfile).
   output: "standalone",
@@ -51,7 +53,19 @@ const nextConfig: NextConfig = {
   // both resolve real on-disk paths (a binary, ONNX/WASM assets) via
   // `__dirname`, which Turbopack otherwise rewrites to a placeholder and
   // breaks with `ENOENT`.
-  serverExternalPackages: ["puppeteer-core", "@sparticuz/chromium", "isomorphic-dompurify", "jsdom", "katex", "ffmpeg-static", "@huggingface/transformers"],
+  //
+  // The HTML sanitiser (isomorphic-dompurify) and jsdom are the opposite: they
+  // must be bundled, not loaded from node_modules at run time. jsdom
+  // `require()`s parse5, and the only parse5 without a known vulnerability
+  // (8.1.1+) is an ES module. Vercel's runtime can't `require()` an ES module,
+  // so loading jsdom as a plain Node module fails with ERR_REQUIRE_ESM, and
+  // with it every route that sanitises: PDF and Word export, backups, notes.
+  // Bundled, parse5 is compiled in and nothing is required at run time. jsdom
+  // is on Next's built-in external list, so `transpilePackages` is what opts it
+  // back in. CI runs the e2e suite with require(esm) off to keep it this way
+  // (playwright.config.ts).
+  transpilePackages: ["jsdom"],
+  serverExternalPackages: ["puppeteer-core", "@sparticuz/chromium", "katex", "ffmpeg-static", "@huggingface/transformers"],
   // Standalone output only copies what the tracer sees `import`ed - the PDF
   // route reads these files with `fs`, so name them explicitly. Local
   // dictation's ONNX Runtime backend `dlopen`s its shared libraries itself

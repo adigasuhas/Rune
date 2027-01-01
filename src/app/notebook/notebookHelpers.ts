@@ -40,6 +40,26 @@ export function downloadPdfBlob(blob: Blob, fileNameBase: string): void {
   downloadBlob(blob, `${fileNameBase}.pdf`);
 }
 
+/**
+ * What to tell the writer when an export request comes back with an error.
+ * The server's own message when it sent one (as JSON). Otherwise the server
+ * crashed before it could answer, so say that and give the status, which is
+ * what anyone reading the server log needs.
+ */
+export async function exportFailureMessage(res: Response, what: 'PDF' | 'Word document'): Promise<string> {
+  const body = await res.json().catch(() => null) as { error?: unknown } | null;
+  if (body && typeof body.error === 'string' && body.error) return body.error;
+  if (res.status === 401) return 'Your session has ended. Sign in again, then export.';
+  if (res.status === 404) return 'This notebook wasn’t found. Refresh the page and try again.';
+  return `The server couldn’t make the ${what} (error ${res.status}). Try again in a minute. If it keeps failing, the server log has the details.`;
+}
+
+/** The message for an export that never reached the server, or failed in the browser. */
+export function exportNetworkMessage(what: 'PDF' | 'Word document', err: unknown): string {
+  if (err instanceof TypeError) return `Rune couldn’t be reached, so the ${what} wasn’t made. Check your connection and try again.`;
+  return `The ${what} couldn’t be saved to your downloads. Try again.`;
+}
+
 /** Saves an exported Word document as `<name>.docx`. */
 export function downloadDocxBlob(blob: Blob, fileNameBase: string): void {
   downloadBlob(blob, `${fileNameBase}.docx`);
